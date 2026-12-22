@@ -6,7 +6,9 @@ These are design decisions for the first build. The brief leaves the stack, pric
 
 Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle migrations, Zod, the official MCP TypeScript SDK and the AI SDK with a configurable tool-calling model. Serve the web build and long-lived streams from one Node service on Render with managed Postgres. Pin dependencies at setup. Keep provider credentials server-side.
 
-Phase 1 uses PGlite for local setup and repeatable tests. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The current fixture and the account UI are separate. Profile edits persist, while demo orders only exist in browser state.
+Local setup and repeatable tests use PGlite. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The demo orders exist in browser state. Live chat, profiles, carts and simulated orders use the database.
+
+The live chat endpoint streams newline-delimited JSON. The AI SDK exposes shopping tools and a preview request to the configured model. The server holds the actual confirmation IDs and handles both approval types. Browser cart and delivery status refresh by polling. Chat turns are serialized per user within the current single Node process.
 
 REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps when queried. Live event streaming is a later feature.
 

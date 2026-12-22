@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The web ordering screen still uses the R085/D2114 demo fixture.
+Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The browser offers a scripted demo and a separate live Genie chat that calls the same MCP tools when a model is configured.
 
 ## Run locally
 
@@ -12,6 +12,14 @@ Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if exec
 4. Select the sample request, send it, then try “Make it two” and approve the budget edit. Confirm the new preview to see the simulated receipt. Sign in or create an account from the header to test the persistent delivery profile.
 
 Local data is stored in `.local/postgres` using PGlite. Stop the dev server before running a seed or migration against that directory. To use PostgreSQL, copy `.env.example` to `.env` and set `DATABASE_URL`. Production requires that URL and HTTPS for session cookies. The API serves the built frontend from `dist/` after `npm run build`.
+
+## Live Genie chat
+
+Copy the server settings from `.env.example` into `.env`. Set `GENIE_MODEL` to an available tool-calling chat model and `GENIE_MODEL_API_KEY` to its key. Set `GENIE_MODEL_BASE_URL` to the provider's OpenAI-compatible API base when using another provider. Restart the server, sign in, and select **Live chat**. The model key stays on the server.
+
+Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds and simulated order status refreshes every three seconds while an order is visible.
+
+Budget edits and order placement require separate approvals. The model never receives placement, second-stage, or budget challenge credentials. A fresh yes or the current approval button authorizes only the action shown. The integration tests use a deterministic model substitute with the real REST, MCP and database paths. A configured provider is needed for live free-form ordering.
 
 ## Evaluation identity
 

@@ -4,6 +4,7 @@ import { ArrowUp, Clock, MapPin, ChevronDown, Leaf, ReceiptText, UserRound, X } 
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces'
 import { allergens, cities, diets } from '../shared/profile'
+import { LiveGenie } from './LiveGenie'
 import './style.css'
 
 const prompt = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -24,6 +25,7 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 }
 
 function App() {
+  const live = new URLSearchParams(window.location.search).get('live') === '1'
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stage, setStage] = useState<Stage>('empty')
   const [quantity, setQuantity] = useState(1)
@@ -78,9 +80,11 @@ function App() {
       <div className="top-content">
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} />{profile?.city ?? 'Bengaluru'}<ChevronDown size={14} /></button>
+        <a className="mode-link" href={live ? '/' : '/?live=1'}>{live ? 'Demo' : 'Live chat'}</a>
         <button className="account-button" onClick={() => setAccountOpen(true)}><UserRound size={17} /><span>{profile ? 'Profile' : 'Sign in'}</span></button>
       </div>
     </header>
+    {live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Ordering demo">
         <p className="demo-label"><i /> Interactive prototype</p>
@@ -135,6 +139,7 @@ function App() {
       <button className="close" onClick={() => setSlipOpen(false)} aria-label="Close order slip"><X size={21} /></button>
       <div className="slip">{slip()}</div>
     </dialog>
+    </>}
     {accountOpen && <Account profile={profile} onProfile={setProfile} onClose={() => setAccountOpen(false)} />}
   </>
 }

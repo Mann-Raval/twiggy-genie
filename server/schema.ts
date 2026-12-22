@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { check, integer, pgTable, text, timestamp, uuid, boolean, doublePrecision, index, jsonb, unique } from 'drizzle-orm/pg-core'
 import type { CartEdit, CartLine, Constraints, EditReceipt, Quote } from '../shared/commerce'
+import type { ChatApproval, ChatMessage } from '../shared/chat'
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -93,3 +94,15 @@ export const orders = pgTable('orders', {
   placedAt: timestamp('placed_at', { withTimezone: true }).notNull(),
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
 }, table => [index('orders_user_idx').on(table.userId), unique('orders_preview_unique').on(table.previewId)])
+
+export type PendingApproval = ChatApproval & {
+  confirmation?: string
+  challenge?: string
+  edit?: Record<string, unknown>
+}
+
+export const conversations = pgTable('genie_conversations', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  messages: jsonb().$type<ChatMessage[]>().notNull(),
+  pending: jsonb().$type<PendingApproval>(),
+})

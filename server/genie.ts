@@ -1,0 +1,198 @@
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
+import type { Quote } from '../shared/commerce'
+import type { Database } from './db'
+import { CommerceError } from './commerce'
+import { conversations, type PendingApproval } from './schema'
+
+type Args = Record<string, unknown>
+export type GenieTool = { name: string; description?: string; inputSchema: Args }
+export type GeniePlanner = (context: {
+  messages: ChatMessage[]
+  tools: GenieTool[]
+  cart: ChatCart
+  execute: (name: string, args: Args) => Promise<Args>
+  text: (delta: string) => void
+  usage: (usage: { inputTokens: number | null; outputTokens: number | null; model: string }) => void
+  signal: AbortSignal
+}) => Promise<void>
+
+const modelTools = new Set(['search_restaurants', 'get_menu', 'view_cart', 'add_to_cart', 'track_order', 'preview_order'])
+const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]?$/iu
+const rupees = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100)
+const publicApproval = (pending: PendingApproval | null): ChatApproval | null => pending && ({
+  id: pending.id, kind: pending.kind, totalPaise: pending.totalPaise, expiresAt: pending.expiresAt, quote: pending.quote,
+})
+const toolPayloadQuote = (value: Args): Quote => ({
+  restaurantId: value.restaurantId as Quote['restaurantId'], lines: value.lines as Quote['lines'],
+  totalPaise: Number(value.totalPaise), etaMinutes: Number(value.etaMinutes),
+})
+
+export function createGenie(db: Database, planner?: GeniePlanner, clock: () => Date = () => new Date()) {
+  const active = new Set<string>()
+  async function state(userId: string) {
+    const [row] = await db.select().from(conversations).where(eq(conversations.userId, userId))
+    return { messages: row?.messages ?? [], pending: row?.pending && new Date(row.pending.expiresAt) > clock() ? row.pending : null }
+  }
+
+  async function save(userId: string, messages: ChatMessage[], pending: PendingApproval | null) {
+    const next = { messages: messages.slice(-32), pending }
+    await db.insert(conversations).values({ userId, ...next }).onConflictDoUpdate({ target: conversations.userId, set: next })
+  }
+
+  return {
+    async snapshot(userId: string) {
+      const current = await state(userId)
+      return { messages: current.messages, approval: publicApproval(current.pending), configured: Boolean(planner) }
+    },
+    async turn(userId: string, token: string, url: URL, input: ChatInput, emit: (event: ChatEvent) => void, signal: AbortSignal) {
+      if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for the current reply.')
+      active.add(userId)
+      const client = new Client({ name: 'twiggy-web-genie', version: '0.4.0' })
+      try {
+        let { messages, pending } = await state(userId)
+        const approved = pending && (input.type === 'approve' ? input.approvalId === pending.id : affirm.test(input.text))
+        if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
+        const previous = pending
+        messages = [...messages, { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
+        pending = null
+        await save(userId, messages, null)
+        emit({ type: 'approval', approval: null })
+        await client.connect(new StreamableHTTPClientTransport(url, {
+          requestInit: { headers: { Authorization: 'Bearer ' + token } },
+        }))
+        let reply = ''
+        const text = (delta: string) => { reply += delta; emit({ type: 'delta', text: delta }) }
+        let toolCount = 0
+        const runTool = async (name: string, args: Args = {}) => {
+          signal.throwIfAborted()
+          if (++toolCount > 16) throw new Error('Tool limit reached')
+          const start = performance.now()
+          emit({ type: 'trace', tool: name, outcome: 'running' })
+          try {
+            const result = await client.callTool({ name, arguments: args }, undefined, { signal, timeout: 12000 })
+            const block = Array.isArray(result.content) ? result.content.find(item => item.type === 'text') : undefined
+            const data = (result.structuredContent ?? (block ? JSON.parse(String(block.text)) : {})) as Args
+            emit({ type: 'trace', tool: name, outcome: result.isError ? 'blocked' : 'done', elapsedMs: Math.round(performance.now() - start) })
+            return { data, failed: Boolean(result.isError) }
+          } catch (error) {
+            emit({ type: 'trace', tool: name, outcome: 'blocked', elapsedMs: Math.round(performance.now() - start) })
+            throw error
+          }
+        }
+        const readCart = async () => {
+          const result = await runTool('view_cart')
+          if (result.failed) throw new Error('Unable to read cart')
+          const cart = result.data as unknown as ChatCart
+          emit({ type: 'cart', cart })
+          return cart
+        }
+        async function showPreview(cart: ChatCart) {
+          const { data, failed } = await runTool('preview_order', { expected_version: cart.version })
+          if (failed) { text(String(data.error ?? 'Please review the cart.')); return null }
+          const quote = toolPayloadQuote(data)
+          const approval: PendingApproval = {
+            id: randomUUID(), kind: 'checkout', confirmation: String(data.confirmation_id),
+            expiresAt: String(data.expires_at), totalPaise: quote.totalPaise, quote,
+          }
+          text(`Review your order for ${rupees(quote.totalPaise)}. Say yes or use the button to confirm.`)
+          return approval
+        }
+
+        if (approved && previous) {
+          if (previous.kind === 'budget') {
+            const { data, failed } = await runTool('add_to_cart', { ...previous.edit, budget_challenge: previous.challenge })
+            if (failed) text(String(data.error ?? 'The edit could not be applied.'))
+            else pending = await showPreview(await readCart())
+          } else {
+            const { data, failed } = await runTool('place_order', {
+              confirmation_id: previous.confirmation,
+              ...(previous.kind === 'second' ? { second_confirmation_challenge: previous.challenge } : {}),
+            })
+            if (failed) text(String(data.error ?? 'The order could not be placed.'))
+            else if (data.second_confirmation) {
+              const second = data.second_confirmation as { challenge: string; totalPaise: number }
+              pending = { ...previous, id: randomUUID(), kind: 'second', challenge: second.challenge, totalPaise: second.totalPaise }
+              text(`The total is ${rupees(second.totalPaise)}. Confirm once more to place this order.`)
+            } else {
+              const order = data.order as { orderId: string; status: string; totalPaise: number }
+              emit({ type: 'order', order })
+              text(`Order placed for ${rupees(order.totalPaise)}. This is a simulated delivery.`)
+            }
+          }
+        } else if (input.type === 'message' && affirm.test(input.text)) {
+          text('There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
+        } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(input.text) && previous) {
+          text('Okay. Your cart is unchanged.')
+        } else if (!planner) {
+          text('Live chat needs a model configured on the server. The demo is available from the header.')
+        } else {
+          const cart = await readCart()
+          const { tools } = await client.listTools()
+          let changed = false
+          let reviewRequested = false
+          const budget = { approval: null as PendingApproval | null }
+          let latestVersion = cart.version
+          let dispatch: Promise<unknown> = Promise.resolve()
+          const execute = (name: string, args: Args): Promise<Args> => {
+            const next = dispatch.then(async () => {
+              if (!modelTools.has(name)) return { code: 'TOOL_NOT_AVAILABLE' }
+              if (name === 'preview_order') {
+                reviewRequested = true
+                return { status: 'The app will present the current valid cart for review.' }
+              }
+              if (name === 'add_to_cart' && budget.approval) return { code: 'APPROVAL_PENDING' }
+              const edit = { ...args }
+              if (name === 'add_to_cart') {
+                delete edit.budget_challenge
+                edit.request_id = randomUUID()
+                edit.expected_version = latestVersion
+              }
+              const { data, failed } = await runTool(name, edit)
+              if (name === 'add_to_cart') {
+                if (!failed) {
+                  changed = true
+                  latestVersion = Number(data.version)
+                  await readCart()
+                } else if (data.budgetChallenge) {
+                  budget.approval = { id: randomUUID(), kind: 'budget', challenge: String(data.budgetChallenge),
+                    edit, totalPaise: Number(data.proposedTotalPaise), expiresAt: String(data.expiresAt) }
+                }
+              }
+              const { budgetChallenge: _budgetChallenge, confirmation_id: _confirmation, second_confirmation: _second, ...safe } = data
+              return safe
+            })
+            dispatch = next.catch(() => {})
+            return next
+          }
+          await planner({ messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
+            name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
+          })), cart, execute, text, signal, usage: usage => emit({ type: 'usage', ...usage }) })
+          if (budget.approval) {
+            pending = budget.approval
+            text(`\n\nThe proposed total is ${rupees(pending.totalPaise)}. Approve this budget change to update the cart.`)
+          }
+          else if (changed || reviewRequested) {
+            const updated = await readCart()
+            if (updated.lines.length && !updated.blocker && updated.version === latestVersion) {
+              if (reply) text('\n\n')
+              pending = await showPreview(updated)
+            } else if (!reply && reviewRequested) text(updated.blocker?.message ?? 'Add a dish before reviewing your order.')
+          }
+        }
+        await readCart()
+        if (!reply) text('Tell me what you’d like to order or change.')
+        messages = [...messages, { role: 'assistant' as const, text: reply }].slice(-32)
+        await save(userId, messages, pending)
+        emit({ type: 'approval', approval: publicApproval(pending) })
+        emit({ type: 'complete', messages })
+      } finally {
+        active.delete(userId)
+        await client.close().catch(() => {})
+      }
+    },
+  }
+}

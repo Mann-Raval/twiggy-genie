@@ -39,3 +39,32 @@ test('account profile persists across reload', async ({ page }, { project }) => 
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
 })
+
+test('live chat renders streamed cart and sends the current approval ID', async ({ page }) => {
+  const id = '61dbe123-62d6-441f-8339-abf20eaba535'
+  const line = { dishId: 'D2114', quantity: 1, name: 'Masala dosa', unitPricePaise: 27200, etaMinutes: 20 }
+  const quote = { restaurantId: 'R085', lines: [line], totalPaise: 27200, etaMinutes: 20 }
+  const cart = { version: 1, lines: [line], quote, constraints: {} }
+  await page.route('**/api/profile', route => route.fulfill({ json: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 600 } }))
+  await page.route('**/api/cart', route => route.fulfill({ json: { version: 0, lines: [], quote: null, constraints: {} } }))
+  await page.route('**/api/chat', async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, messages: [], approval: null } })
+    const input = route.request().postDataJSON()
+    const events = input.type === 'message' ? [
+      { type: 'delta', text: 'Found a dosa.' },
+      { type: 'trace', tool: 'add_to_cart', outcome: 'done', elapsedMs: 4 },
+      { type: 'cart', cart },
+      { type: 'approval', approval: { id, kind: 'checkout', totalPaise: 27200, quote, expiresAt: '2099-01-01T00:00:00.000Z' } },
+    ] : [{ type: 'order', order: { orderId: id, status: 'PLACED', totalPaise: 27200 } }]
+    if (input.type === 'approve') expect(input.approvalId).toBe(id)
+    return route.fulfill({ contentType: 'application/x-ndjson', body: events.map(event => JSON.stringify(event)).join('\n') + '\n' })
+  })
+  await page.goto('/?live=1')
+  await page.getByRole('textbox', { name: 'Message Genie' }).fill('Find a dosa')
+  await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByText('Found a dosa.')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Yes, place order/ }).click()
+  await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
+})

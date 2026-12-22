@@ -1,6 +1,6 @@
 # Twiggy Genie · build roadmap
 
-**Commerce API and authenticated MCP verified locally.** The eight tools share checkout and cart safeguards with REST. The SDK client test connects over HTTP and exercises ordering, expiry, isolation, and both approval flows. Hosted HTTPS and the model-backed Genie conversation remain open. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
+**Genie chat is connected to the Commerce API through authenticated MCP.** Local integration checks use a deterministic planner with real tools and database state. Hosted HTTPS, a configured live model run, and the original intent benchmark remain open. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
 
 The project has 100 core points and up to 30 bonus points, capped at 100. The final round weights the project and AI walkthrough equally. Keep a short decision log and one reproducible failure throughout development.
 

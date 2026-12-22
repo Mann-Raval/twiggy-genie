@@ -3,14 +3,17 @@ import cookieParser from 'cookie-parser'
 import { rateLimit } from 'express-rate-limit'
 import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
-import { and, eq, gt, sql } from 'drizzle-orm'
+import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { addressProfileSchema, profileSchema } from '../shared/profile'
 import type { Database } from './db'
-import { credentials, users } from './schema'
+import { credentials, orders, users } from './schema'
 import { CommerceError, createCommerce } from './commerce'
 import { editSchema, searchSchema } from '../shared/commerce'
 import { serveMcp } from './mcp'
+import { chatInput } from '../shared/chat'
+import { createGenie } from './genie'
+import { configuredPlanner } from './chat-model'
 
 const loginSchema = z.object({
   email: z.string().email().max(254).transform(email => email.toLowerCase()),
@@ -21,7 +24,7 @@ const serializeProfile = ({ address, city, diet, allergens, budgetPaise, deliver
   ({ address, city, diet, allergens, budget: budgetPaise / 100, ...(deliveryPoint ? { deliveryPoint } : {}) })
 const invalidLogin = { error: 'Email or password was incorrect.' }
 
-export function createApp(db: Database, production = false, trustProxy = false, clock?: () => Date) {
+export function createApp(db: Database, production = false, trustProxy = false, clock?: () => Date, planner = configuredPlanner()) {
   const app = express()
   if (trustProxy) app.set('trust proxy', 1)
   const cookieName = production ? '__Host-twiggy' : 'twiggy'
@@ -37,6 +40,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   })
   const authLimit = rateLimit({ limit: 20, windowMs: 15 * 60_000, standardHeaders: 'draft-8' })
   const evalLimit = rateLimit({ limit: 240, windowMs: 60_000, standardHeaders: 'draft-8' })
+  const chatLimit = rateLimit({ limit: 40, windowMs: 60_000, standardHeaders: 'draft-8' })
   const dummyHash = hash(randomBytes(32))
 
   async function issue(userId: string, kind: 'session' | 'bearer', label: string, duration: number) {
@@ -115,6 +119,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     return res.json(serializeProfile(user))
   })
   const commerce = createCommerce(db, clock)
+  const genie = createGenie(db, planner, clock)
   app.all('/mcp', express.json({ limit: '16kb' }), async (req, res) => {
     res.set('Cache-Control', 'no-store')
     const rpcError = (status: number, message: string) =>
@@ -139,6 +144,37 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     throw new CommerceError(401, 'UNAUTHENTICATED', 'A valid session or bearer token is required.')
   }
   const uuid = z.string().uuid()
+  app.get('/api/chat', async (req, res) => {
+    const user = await actor(req)
+    const [latest] = await db.select({ id: orders.id }).from(orders).where(eq(orders.userId, user.id))
+      .orderBy(desc(orders.placedAt), desc(orders.id)).limit(1)
+    const summary = latest ? await commerce.track(user.id, latest.id) : null
+    res.json({ ...await genie.snapshot(user.id), order: summary && {
+      orderId: summary.orderId, status: summary.status, totalPaise: summary.totalPaise,
+    } })
+  })
+  app.post('/api/chat', chatLimit, async (req, res) => {
+    const user = await actor(req)
+    const input = chatInput.parse(req.body)
+    const existing = req.get('Authorization')?.slice(7)
+    const token = existing ?? await issue(user.id, 'bearer', 'Genie turn', 120000)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 60000)
+    res.once('close', () => controller.abort())
+    res.set({ 'Content-Type': 'application/x-ndjson; charset=utf-8', 'X-Accel-Buffering': 'no' })
+    try {
+      // Connect only to our own listener. User input cannot select a host.
+      await genie.turn(user.id, token, new URL(`http://127.0.0.1:${req.socket.localPort}/mcp`), input,
+        event => { if (!res.destroyed) res.write(JSON.stringify(event) + '\n') }, controller.signal)
+    } catch (error) {
+      const message = error instanceof CommerceError ? error.message : 'Genie could not finish this reply. Check the cart, then try again.'
+      if (!res.destroyed) res.write(JSON.stringify({ type: 'error', text: message }) + '\n')
+    } finally {
+      clearTimeout(timer)
+      res.end()
+      if (!existing) await db.delete(credentials).where(eq(credentials.digest, digestToken(token)))
+    }
+  })
   app.get('/api/restaurants', async (req, res) => {
     const user = await actor(req)
     const filters: Record<string, unknown> = { ...req.query }

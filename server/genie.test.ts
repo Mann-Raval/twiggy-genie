@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { test } from 'node:test'
+import type { ChatEvent, ChatInput } from '../shared/chat'
+import { createApp } from './app'
+import { seed } from './data'
+import { openDatabase } from './db'
+import type { GeniePlanner } from './genie'
+
+test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
+  const database = openDatabase('', 'memory://')
+  await database.migrate()
+  await seed(database.db)
+  const fakePlanner: GeniePlanner = async ({ messages, tools, execute, text }) => {
+    assert(!tools.some(tool => tool.name === 'place_order'))
+    assert.deepEqual(await execute('place_order', {}), { code: 'TOOL_NOT_AVAILABLE' })
+    const input = messages.at(-1)?.text
+    if (input === 'Find a spicy dosa') {
+      await execute('search_restaurants', { max_total: 300, min_spice: 4, max_eta_minutes: 30 })
+      await execute('add_to_cart', { dish_id: 'D2114', constraints: { max_total: 300, strict_budget: true } })
+      text('I found a spicy dosa.')
+    } else if (input === 'Make it two') {
+      await execute('add_to_cart', { dish_id: 'D2114', operation: 'set', quantity: 2 })
+    } else if (input === 'Order eight dosas') {
+      await execute('add_to_cart', { dish_id: 'D2114', quantity: 8 })
+    } else text('Which dish would you like?')
+  }
+  const server = createApp(database.db, false, false, undefined, fakePlanner).listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(async () => {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await database.close()
+  })
+  const address = server.address()
+  assert(address && typeof address !== 'string')
+  const host = 'http://127.0.0.1:' + address.port + '/api'
+  async function identity(budget: number) {
+    const response = await fetch(host + '/eval/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget }),
+    })
+    assert.equal(response.status, 200)
+    const { token } = await response.json()
+    return { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  }
+  const headers = await identity(600)
+  async function turn(input: ChatInput, auth = headers) {
+    const response = await fetch(host + '/chat', { method: 'POST', headers: auth, body: JSON.stringify(input) })
+    assert.match(response.headers.get('content-type') ?? '', /application\/x-ndjson/)
+    return (await response.text()).trim().split('\n').map(line => JSON.parse(line) as ChatEvent)
+  }
+  const message = (text: string, auth = headers) => turn({ type: 'message', text }, auth)
+  const approval = (events: ChatEvent[]) => events.flatMap(event => event.type === 'approval' && event.approval ? [event.approval] : []).at(-1)
+  const assertNoOrder = (events: ChatEvent[]) => assert(!events.some(event => event.type === 'order'))
+
+  assert.equal((await fetch(host + '/chat')).status, 401)
+  const unclear = await message('Something nice')
+  assert(unclear.some(event => event.type === 'delta' && event.text === 'Which dish would you like?'))
+  assertNoOrder(await message('yes'))
+  const initial = await message('Find a spicy dosa')
+  assert(initial.some(event => event.type === 'trace' && event.tool === 'search_restaurants' && event.outcome === 'done'))
+  const one = approval(initial)
+  assert.equal(one?.totalPaise, 27200)
+  assert(!JSON.stringify(initial).includes('confirmation_id'))
+  assertNoOrder(initial)
+
+  const askBudget = await message('Make it two')
+  const budget = approval(askBudget)
+  assert.equal(budget?.kind, 'budget')
+  assert.equal(budget.totalPaise, 54400)
+  assert(!JSON.stringify(askBudget).includes('budgetChallenge'))
+  const stale = await turn({ type: 'approve', approvalId: one!.id })
+  assert(stale.some(event => event.type === 'error'))
+  const updated = await message('yes')
+  assertNoOrder(updated)
+  const checkout = approval(updated)
+  assert.equal(checkout?.kind, 'checkout')
+  assert.equal(checkout.totalPaise, 54400)
+  const stranger = await identity(5000)
+  const otherSnapshot = await fetch(host + '/chat', { headers: stranger })
+  assert.deepEqual((await otherSnapshot.json()).messages, [])
+  assertNoOrder(await turn({ type: 'approve', approvalId: checkout.id }, stranger))
+  const placed = await turn({ type: 'approve', approvalId: checkout.id })
+  assert(placed.some(event => event.type === 'order' && event.order.totalPaise === 54400))
+  assertNoOrder(await turn({ type: 'approve', approvalId: checkout.id }))
+  const snapshot = await fetch(host + '/chat', { headers })
+  assert((await snapshot.json()).messages.some((item: { text: string }) => item.text.includes('Order placed')))
+
+  const expensive = approval(await message('Order eight dosas', stranger))
+  assert.equal(expensive?.totalPaise, 217600)
+  const firstYes = await message('yes', stranger)
+  assertNoOrder(firstYes)
+  assert.equal(approval(firstYes)?.kind, 'second')
+  assert((await message('yes', stranger)).some(event => event.type === 'order'))
+})
