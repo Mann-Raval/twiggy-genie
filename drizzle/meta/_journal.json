@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797942862130,
+      "tag": "0000_magenta_luke_cage",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797944427675,
+      "tag": "0001_commerce",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797944582756,
+      "tag": "0002_delivery_point",
+      "breakpoints": true
+    }
+  ]
+}

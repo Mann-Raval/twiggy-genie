@@ -1,0 +1,181 @@
+import express from 'express'
+import cookieParser from 'cookie-parser'
+import { rateLimit } from 'express-rate-limit'
+import { hash, verify } from '@node-rs/argon2'
+import { createHash, randomBytes } from 'node:crypto'
+import { and, eq, gt, sql } from 'drizzle-orm'
+import { z } from 'zod'
+import { addressProfileSchema, profileSchema } from '../shared/profile'
+import type { Database } from './db'
+import { credentials, users } from './schema'
+import { CommerceError, createCommerce } from './commerce'
+import { editSchema, searchSchema } from '../shared/commerce'
+
+const loginSchema = z.object({
+  email: z.string().email().max(254).transform(email => email.toLowerCase()),
+  password: z.string().min(12).max(128),
+})
+const digestToken = (token: string) => createHash('sha256').update(token).digest('hex')
+const serializeProfile = ({ address, city, diet, allergens, budgetPaise, deliveryPoint }: typeof users.$inferSelect) =>
+  ({ address, city, diet, allergens, budget: budgetPaise / 100, ...(deliveryPoint ? { deliveryPoint } : {}) })
+const invalidLogin = { error: 'Email or password was incorrect.' }
+
+export function createApp(db: Database, production = false, trustProxy = false, clock?: () => Date) {
+  const app = express()
+  if (trustProxy) app.set('trust proxy', 1)
+  const cookieName = production ? '__Host-twiggy' : 'twiggy'
+  const cookieFlags = { httpOnly: true, secure: production, sameSite: 'strict' as const, path: '/' }
+  app.disable('x-powered-by')
+  app.use('/api', express.json({ limit: '16kb' }), cookieParser(), (req, res, next) => {
+    res.set('Cache-Control', 'no-store')
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('Sec-Fetch-Site') === 'cross-site') {
+      res.status(403).json({ error: 'Cross-site request rejected.' })
+      return
+    }
+    next()
+  })
+  const authLimit = rateLimit({ limit: 20, windowMs: 15 * 60_000, standardHeaders: 'draft-8' })
+  const evalLimit = rateLimit({ limit: 240, windowMs: 60_000, standardHeaders: 'draft-8' })
+  const dummyHash = hash(randomBytes(32))
+
+  async function issue(userId: string, kind: 'session' | 'bearer', label: string, duration: number) {
+    const token = randomBytes(32).toString('base64url')
+    await db.insert(credentials).values({
+      digest: digestToken(token), userId, kind, label, expiresAt: new Date(Date.now() + duration),
+    })
+    return token
+  }
+
+  async function authenticate(req: express.Request, kind: 'session' | 'bearer') {
+    const token = kind === 'session' ? req.cookies[cookieName] :
+      /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get('Authorization') ?? '')?.[1]
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return
+    const [result] = await db.select({ user: users, credential: credentials }).from(credentials)
+      .innerJoin(users, eq(users.id, credentials.userId))
+      .where(and(eq(credentials.digest, digestToken(token)), eq(credentials.kind, kind),
+        gt(credentials.expiresAt, new Date())))
+    return result
+  }
+
+  app.get('/api/health', async (_req, res) => {
+    await db.execute(sql`select 1`)
+    res.json({ status: 'ok' })
+  })
+  app.post('/api/auth/signup', authLimit, async (req, res) => {
+    const input = loginSchema.merge(addressProfileSchema).safeParse(req.body)
+    if (!input.success) return res.status(400).json({ error: 'Enter a valid email, password (12+ characters) and delivery profile.' })
+    const { password, budget, ...fields } = input.data
+    const [user] = await db.insert(users).values({
+      ...fields, budgetPaise: Math.round(budget * 100), passwordHash: await hash(password),
+    }).onConflictDoNothing({ target: users.email }).returning()
+    if (!user) return res.status(409).json({ error: 'An account already uses this email.' })
+    const maxAge = 7 * 86400_000
+    res.cookie(cookieName, await issue(user.id, 'session', 'Browser', maxAge), { ...cookieFlags, maxAge })
+    return res.status(201).json(serializeProfile(user))
+  })
+  app.post('/api/auth/login', authLimit, async (req, res) => {
+    const input = loginSchema.safeParse(req.body)
+    if (!input.success) return res.status(401).json(invalidLogin)
+    const [user] = await db.select().from(users).where(eq(users.email, input.data.email))
+    const matches = await verify(user?.passwordHash ?? await dummyHash, input.data.password)
+    if (!user?.passwordHash || !matches) return res.status(401).json(invalidLogin)
+    const maxAge = 7 * 86400_000
+    res.cookie(cookieName, await issue(user.id, 'session', 'Browser', maxAge), { ...cookieFlags, maxAge })
+    return res.json(serializeProfile(user))
+  })
+  app.post('/api/auth/logout', async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (session) await db.delete(credentials).where(eq(credentials.digest, session.credential.digest))
+    res.clearCookie(cookieName, cookieFlags).sendStatus(204)
+  })
+  app.post('/api/eval/token', evalLimit, async (req, res) => {
+    const input = profileSchema.safeParse(req.body)
+    if (!input.success) return res.status(400).json({ error: 'Enter a valid diet, allergens, city and budget.' })
+    const { budget, ...fields } = input.data
+    const [user] = await db.insert(users).values({ ...fields, budgetPaise: Math.round(budget * 100) }).returning()
+    return res.json({ token: await issue(user.id, 'bearer', 'Evaluation', 86400_000) })
+  })
+  app.get('/api/profile', async (req, res) => {
+    const actor = await authenticate(req, req.get('Authorization') ? 'bearer' : 'session')
+    if (!actor) return res.status(401).json({ error: 'Sign in to access your profile.' })
+    return res.json(serializeProfile(actor.user))
+  })
+  app.put('/api/profile', async (req, res) => {
+    const actor = await authenticate(req, 'session')
+    if (!actor) return res.status(401).json({ error: 'Sign in to edit your profile.' })
+    const input = addressProfileSchema.safeParse(req.body)
+    if (!input.success) return res.status(400).json({ error: 'Enter a valid delivery profile.' })
+    const { budget, deliveryPoint, ...fields } = input.data
+    const [user] = await db.update(users).set({
+      ...fields, budgetPaise: Math.round(budget * 100), profileRevision: sql`${users.profileRevision} + 1`,
+      deliveryPoint: deliveryPoint === undefined ? sql`case when ${users.city} = ${fields.city}
+        and ${users.address} = ${fields.address} then ${users.deliveryPoint} else null end` : deliveryPoint,
+    }).where(eq(users.id, actor.user.id)).returning()
+    return res.json(serializeProfile(user))
+  })
+  const commerce = createCommerce(db, clock)
+  const actor = async (req: express.Request) => {
+    const session = await authenticate(req, 'session')
+    if (!req.get('Authorization') && session) return session.user
+    const bearer = await authenticate(req, 'bearer')
+    if (bearer && (!session || session.user.id === bearer.user.id)) return bearer.user
+    throw new CommerceError(401, 'UNAUTHENTICATED', 'A valid session or bearer token is required.')
+  }
+  const uuid = z.string().uuid()
+  app.get('/api/restaurants', async (req, res) => {
+    const user = await actor(req)
+    const filters: Record<string, unknown> = { ...req.query }
+    for (const key of ['maxTotal', 'maxEta', 'minRating', 'minSpice', 'limit', 'offset']) {
+      const value = req.query[key]
+      if (typeof value === 'string' && value.trim()) filters[key] = Number(value)
+    }
+    if (typeof filters.excludeAllergens === 'string') filters.excludeAllergens = filters.excludeAllergens.split(',')
+    if (filters.strictBudget === 'true' || filters.strictBudget === 'false') filters.strictBudget = filters.strictBudget === 'true'
+    res.json(await commerce.search(user, searchSchema.strict().parse(filters)))
+  })
+  app.get('/api/restaurants/:restaurantId/menu', async (req, res) => {
+    const user = await actor(req)
+    res.json(await commerce.menu(user, z.string().regex(/^R\d{3}$/).parse(req.params.restaurantId)))
+  })
+  app.get('/api/cart', async (req, res) => {
+    res.json(await commerce.viewCart((await actor(req)).id))
+  })
+  app.post('/api/cart/items', async (req, res) => {
+    const user = await actor(req)
+    res.json(await commerce.editCart(user.id, editSchema.parse(req.body)))
+  })
+  app.post('/api/orders/preview', async (req, res) => {
+    const user = await actor(req)
+    const input = z.object({ expectedVersion: z.number().int().nonnegative().optional() }).strict().parse(req.body ?? {})
+    res.json(await commerce.preview(user.id, input.expectedVersion))
+  })
+  app.post('/api/orders', async (req, res) => {
+    const user = await actor(req)
+    const input = z.object({ confirmationId: uuid, secondConfirmationChallenge: uuid.optional() }).strict().parse(req.body)
+    const result = await commerce.place(user.id, input.confirmationId, input.secondConfirmationChallenge)
+    res.status('code' in result ? 409 : 201).json(result)
+  })
+  app.get('/api/orders/:orderId', async (req, res) => {
+    res.json(await commerce.track((await actor(req)).id, uuid.parse(req.params.orderId)))
+  })
+  app.post('/api/orders/:orderId/cancel', async (req, res) => {
+    res.json(await commerce.cancel((await actor(req)).id, uuid.parse(req.params.orderId)))
+  })
+  app.use('/api', (_req, res) => { res.status(404).json({ error: 'API route unavailable.' }) })
+  const handleError: express.ErrorRequestHandler = (error, _req, res, next) => {
+    if (res.headersSent) return next(error)
+    if (error instanceof CommerceError) {
+      res.status(error.status).json({ code: error.code, error: error.message, ...error.details })
+      return
+    }
+    if (error instanceof z.ZodError) {
+      res.status(400).json({ code: 'INVALID_INPUT', error: 'Invalid request input.', fields: error.issues.map(issue => issue.path.join('.')) })
+      return
+    }
+    const status = error.status === 400 || error.status === 413 ? error.status : 500
+    if (status === 500) console.error('API error', error.code ?? error.name)
+    res.status(status).json({ error: status === 500 ? 'Something went wrong.' : 'Invalid request body.' })
+  }
+  app.use(handleError)
+  return app
+}

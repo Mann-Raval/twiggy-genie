@@ -1,0 +1,37 @@
+import { z } from 'zod'
+import { allergens, diets } from './profile'
+
+const dishId = z.string().regex(/^D\d{4}$/)
+const positivePrice = z.number().positive().max(100000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7)
+export const constraintsSchema = z.object({
+  diet: z.enum(diets).optional(),
+  excludeAllergens: z.array(z.enum(allergens)).max(7).optional(),
+  maxTotal: positivePrice.optional(),
+  strictBudget: z.boolean().optional(),
+  maxEta: z.number().int().min(1).max(300).optional(),
+}).strict()
+export const searchSchema = constraintsSchema.extend({
+  query: z.string().trim().max(120).optional(),
+  cuisine: z.string().trim().max(80).optional(),
+  minRating: z.number().min(0).max(5).optional(),
+  minSpice: z.number().int().min(0).max(5).optional(),
+  limit: z.number().int().min(1).max(30).default(10),
+  offset: z.number().int().min(0).max(3000).default(0),
+})
+export const editSchema = z.object({
+  dishId,
+  quantity: z.number().int().min(1).max(99).default(1),
+  operation: z.enum(['add', 'set', 'remove', 'swap']).default('add'),
+  replacementDishId: dishId.optional(),
+  expectedVersion: z.number().int().nonnegative().optional(),
+  constraints: constraintsSchema.optional(),
+}).strict().refine(input => input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId)
+
+export type Constraints = z.infer<typeof constraintsSchema>
+export type CartLine = { dishId: string; quantity: number }
+export type Quote = {
+  restaurantId: string | null
+  lines: (CartLine & { name: string; unitPricePaise: number; etaMinutes: number })[]
+  totalPaise: number
+  etaMinutes: number
+}

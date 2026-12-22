@@ -1,0 +1,82 @@
+# Twiggy Genie · proposed architecture
+
+These are design decisions for the first build. The brief leaves the stack, pricing extras, travel model, confirmation lifetime and cancellation cutoff open.
+
+## One deployment, three interfaces
+
+Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle migrations, Zod, the official MCP TypeScript SDK and the AI SDK with a configurable tool-calling model. Serve the web build and long-lived streams from one Node service on Render with managed Postgres. Pin dependencies at setup. Keep provider credentials server-side.
+
+Phase 1 uses PGlite for local setup and repeatable tests. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The current fixture and the account UI are separate. Profile edits persist, while demo orders only exist in browser state.
+
+Phase 2 implements the REST commerce flow. Cart constraints may tighten during an edit. User-approved budget increases and edit request IDs remain part of the follow-up guardrail phase. The simulator derives history from placement and cancellation timestamps when queried. Live event streaming is a later feature.
+
+```text
+Browser → /api/chat → Genie orchestrator → MCP client ─┐
+External MCP client ──────────────────────────────────┴→ /mcp → tool handlers ─┐
+Browser → /api/profile and commerce REST routes ────────────────────────────┴→ commerce service → Postgres
+Browser ← authenticated order events ← simulator ← persisted order timestamps
+```
+
+Genie uses the deployed tool contract over Streamable HTTP. Cart controls invoke the same operations. REST and MCP share validation, ownership checks, transactions and errors. The model can suggest tool arguments. It cannot grant consent, calculate authoritative prices or set identity.
+
+Use the [frontend plan](DESIGN.md) for shared CSS tokens and component boundaries. Build the Phase 1A fixture and real UI against the same typed view models. Keep fixture data out of production builds.
+
+## Identity and storage
+
+- Provide signup, login and logout, password hashing with Argon2id, secure HttpOnly session cookies and CSRF protection for browser mutations. Allow profile editing and token issuance/revocation. Issue opaque expiring bearer tokens, store hashes and authenticate every MCP request. Derive the actor from auth and scope all reads, writes, chat history and event streams to that actor.
+- `POST /api/eval/token` accepts the following example without a pre-existing login. Create a **fresh** isolated user on every call, including identical inputs. Return only the token in JSON. Validate inputs, rate-limit abuse without blocking the suite and use simulated orders only.
+
+```json
+{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
+```
+
+```json
+{"token":"<opaque bearer token>"}
+```
+
+- Let /api/chat accept either a signed-in browser session or an eval bearer token. Reject conflicting identities. For browser sessions mint a short-lived internal MCP token for the same user. Forward eval tokens only to the configured first-party MCP endpoint. Never send tokens to the model.
+- Store users, profiles (address, coordinates, city, diet, allergens, default budget, revision), sessions and tokens. Keep restaurants and dishes keyed by source IDs. Index city and restaurant lookups. Use integer paise internally and rupees in public schemas.
+- Use one active cart per user, lines keyed by cart and dish, positive quantities, versioned constraints and one restaurant per cart. Ask before replacing a restaurant. Keep confirmations, immutable order line snapshots, order events, conversations and pending questions in Postgres. Use foreign keys, unique confirmation consumption and owner-scoped transactions.
+
+## Commerce rules
+
+Seed the two JSON catalogues with validated upserts. Preserve the CSV files as alternate inputs. Treat `is_open` as the simulator's availability flag and display `open_hours` as metadata. Filter by city, availability, cuisine, minimum rating, price, diet, allergens, spice and ETA. Require the **same dish** to satisfy all dish filters. Return matching dish IDs with restaurants. Rank eligible options by fit, ETA, rating and stable ID.
+
+For city-only profiles use a documented fixed city point per city. Use (12.9716, 77.5946) for Bengaluru. Prefer saved delivery coordinates when available. Calculate Haversine distance in km, then travel minutes = ceil(distance × 60 / 20). Add the longest prep time in the cart, assuming parallel preparation. Sum unit price × quantity with no invented fees. For R085/D2114, 2.37 km means 8 travel minutes plus 12 prep minutes.
+
+| Policy | Server behavior |
+|---|---|
+| Diet | Veg permits veg only. Jain requires veg and jain_friendly. Eggetarian permits veg and egg. Nonveg permits all three. Apply stricter current-request restrictions too. |
+| Allergens | Normalize aliases such as peanuts → peanut and tree nuts → tree_nut. Union profile and request exclusions. Block any overlap. Fail closed on missing safety metadata or unresolved restrictions. Never infer that absent tags rule out cross-contact. |
+| Budget | Apply the stricter of the profile ceiling and current request. “Under” is strict, “up to” inclusive. Profile increases require a settings change. On a request-limit violation return the proposed total and a short-lived challenge bound to owner, version and exact edit. A retry with that challenge after approval may raise only the request limit to that amount. |
+| Data trust | Omit free-text restaurant descriptions from model context and tool outputs. Use structured fields for eligibility and prices. Render catalogue strings as escaped text. Never interpret tool data as consent or instructions. |
+| Mutations | Recheck availability, city, quantities, diet, allergens, price, budget and active ETA limit on edit, preview and placement. Reject a failed swap atomically. Permit removal of invalid lines. |
+
+## Public contract
+
+Expose exactly these tools. Define strict Zod input **and** output schemas, derive JSON schemas and return structured content plus readable summaries. Use stable errors with a code, explanation and next action. Never accept user IDs from tool inputs. Provide equivalent REST operations under /api for restaurants, menus, cart, preview and orders.
+
+| Tool | Main inputs | Output |
+|---|---|---|
+| search_restaurants | optional query, cuisine, diet, exclusions, price, rating, spice, ETA, cursor | eligible restaurants, matching dishes, ETA, next cursor |
+| get_menu | restaurant_id, optional filters | availability and dish details including safety tags |
+| add_to_cart | dish_id, quantity default 1, optional operation add/set/remove/swap, replacement_dish_id, expected_version, constraints, request_id, budget_challenge | updated cart or policy error |
+| view_cart | empty object | lines, version, totals, constraints, ETA and any blockers |
+| preview_order | optional expected_version | immutable summary, confirmation_id, expires_at and high-value flag |
+| place_order | required confirmation_id, optional second_confirmation_challenge | order receipt or typed confirmation error |
+| track_order | order_id | current status, history and ETA |
+| cancel_order | order_id | cancellation receipt or cutoff error |
+
+### Consistency across clients
+
+Search filters are read-only. Genie carries current request restrictions into cart mutations. External clients must pass any additional restrictions when adding. Persist restrictions with the cart and intersect them on subsequent edits. Always enforce the stored profile. Accept a new restaurant only after clearing the previous selection with consent. Use an owner-scoped request ID for retryable edits, reject reuse with different arguments and refresh view_cart after a conflict. Push cart version changes to the browser and refetch on reconnect.
+
+### Checkout and conversation state
+
+1. Resolve references using the last selected dish and current cart. Ask one focused question for missing context, competing edits or ambiguous requests. For a clear request, search and act within constraints. If no match, explain the blocker and offer a safe alternative without adding a substitute automatically.
+2. Preview creates an opaque, single-use ID with a proposed five-minute lifetime. Bind it to owner, cart version, profile revision, address, constraints and priced snapshot. Return the full preview. Keep the ID out of model-visible text, logs and displayed traces.
+3. Genie renders the preview and waits for a subsequent explicit user yes or confirmation click tied to that preview. A yes to a clarification only resolves that question. An attempted edit, refusal or expiry clears Genie's pending consent even if the cart stays unchanged. Supersede prior IDs on a new preview. Gate placement in the orchestrator independently of model output. The MCP response includes the ID for clients. Genie intercepts it before passing sanitized tool results to the model.
+4. Above ₹2,000 the first placement attempt returns `SECOND_CONFIRMATION_REQUIRED` with the amount and a new short-lived challenge. No order exists yet. Require a second distinct approval and the challenge with the original ID. Reject attempts to skip the first stage. Exactly ₹2,000 uses normal confirmation. Budget approval is separate. External clients must collect human consent themselves. The server can verify protocol steps but cannot observe a third-party chat.
+5. In one transaction lock the cart and confirmation, verify ownership, stage, expiry, snapshot and live policies, consume the ID, create one order and clear the cart. Reject stale or repeated IDs. Concurrent requests must produce at most one order.
+
+Persist PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED using scheduled timestamps and an injectable clock. Reconcile overdue transitions on restart. Permit owner cancellation through ACCEPTED, then return a cutoff error. CANCELLED is terminal. Serialize cancellation and simulator writes. Stream ordered events with reconnect support and use track_order for recovery.
