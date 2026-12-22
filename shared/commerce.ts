@@ -1,11 +1,11 @@
 import { z } from 'zod'
-import { allergens, diets } from './profile'
+import { allergenSchema, diets } from './profile'
 
 const dishId = z.string().regex(/^D\d{4}$/)
 const positivePrice = z.number().positive().max(100000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7)
 export const constraintsSchema = z.object({
   diet: z.enum(diets).optional(),
-  excludeAllergens: z.array(z.enum(allergens)).max(7).optional(),
+  excludeAllergens: z.array(allergenSchema).max(20).optional(),
   maxTotal: positivePrice.optional(),
   strictBudget: z.boolean().optional(),
   maxEta: z.number().int().min(1).max(300).optional(),
@@ -25,6 +25,8 @@ export const editSchema = z.object({
   replacementDishId: dishId.optional(),
   expectedVersion: z.number().int().nonnegative().optional(),
   constraints: constraintsSchema.optional(),
+  requestId: z.string().min(1).max(100).optional(),
+  budgetChallenge: z.string().uuid().optional(),
 }).strict().refine(input => input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId)
 
 export type Constraints = z.infer<typeof constraintsSchema>
@@ -34,4 +36,11 @@ export type Quote = {
   lines: (CartLine & { name: string; unitPricePaise: number; etaMinutes: number })[]
   totalPaise: number
   etaMinutes: number
+}
+export type CartEdit = z.infer<typeof editSchema>
+export type EditReceipt = {
+  version: number
+  lines: CartLine[]
+  constraints: Constraints
+  quote: Quote | null
 }

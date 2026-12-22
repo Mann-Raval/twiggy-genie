@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-Twiggy's food-ordering assistant. The Commerce API supports catalogue search, cart edits, order previews, placement and tracking. The web ordering screen still uses the R085/D2114 demo fixture. Remote MCP and model-backed chat are scheduled for later phases.
+Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The web ordering screen still uses the R085/D2114 demo fixture.
 
 ## Run locally
 
@@ -22,7 +22,41 @@ Content-Type: application/json
 {"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}
 ```
 
-Every successful request creates a fresh user and returns `{"token":"..."}`. Set `Authorization: Bearer <token>` on `GET /api/profile` to verify its identity. The upcoming MCP adapter will use these bearer credentials at `/mcp`.
+Every successful request creates a fresh user and returns `{"token":"..."}`. Set `Authorization: Bearer <token>` on `GET /api/profile` to verify its identity. The same token works at `/mcp`.
+
+## MCP quickstart
+
+Run the seed and start the API. Use a client that supports **Streamable HTTP** and custom headers. Point it at `http://localhost:3000/mcp` locally or the deployed HTTPS URL. Add the bearer header from the token endpoint. The server handles stateless POST requests. Use the MCP Inspector proxy or a server-side client to connect.
+
+```powershell
+$twiggyProfile = @{ diet = 'veg'; allergens = @('peanut'); city = 'Bengaluru'; budget = 600 } | ConvertTo-Json -Compress
+$twiggyToken = (Invoke-RestMethod http://localhost:3000/api/eval/token -Method Post -ContentType 'application/json' -Body $twiggyProfile).token
+npx.cmd -y @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --method tools/list --header "Authorization: Bearer $twiggyToken"
+```
+
+The Inspector should list eight tools with input and output schemas. Keep the token out of screenshots and shared configuration. See the [official SDK server guide](https://ts.sdk.modelcontextprotocol.io/server) for transport details.
+
+Local Inspector smoke test, with credentials and IDs omitted
+
+| Call | Observed result |
+|---|---|
+| `tools/list` | Eight registered tools |
+| `add_to_cart` | D2114 added, total ₹272 |
+| `preview_order` | Confirmation issued for ₹272 |
+| `place_order` | Simulated order reached PLACED |
+
+| Tool | Example input |
+|---|---|
+| `search_restaurants` | `{"max_total":300,"strict_budget":true,"max_eta_minutes":30,"min_spice":4}` |
+| `get_menu` | `{"restaurant_id":"R085"}` |
+| `add_to_cart` | `{"dish_id":"D2114","quantity":1,"request_id":"demo-add-1","constraints":{"max_total":300,"strict_budget":true}}` |
+| `view_cart` | `{}` |
+| `preview_order` | `{}` |
+| `place_order` | `{"confirmation_id":"<id from preview>"}` after approval |
+| `track_order` | `{"order_id":"<orderId from placement>"}` |
+| `cancel_order` | `{"order_id":"<orderId from placement>"}` while still placed or accepted |
+
+Use `request_id` to retry an identical cart edit. If an edit exceeds the active request limit within the profile budget, the tool error contains `budgetChallenge` and the proposed total. Present the new amount and ask for approval before resending the same edit with `budget_challenge`. After the edit, present a fresh preview for checkout. For orders above ₹2,000, `place_order` returns `second_confirmation`. Show the total and ask again before sending its challenge as `second_confirmation_challenge`. Order prices use paise.
 
 ## Commerce API
 
@@ -43,7 +77,7 @@ For a quick checkout, mint a Bengaluru veg token with a ₹500 budget and peanut
 
 ## Checks
 
-Run `npm run build` for type checking and the production bundle. Run `npm test` for the catalogue and HTTP integration checks. The suite uses a fresh in-memory PostgreSQL instance.
+Run `npm run build` for type checking and the production bundle. Run `npm test` for catalogue, REST and MCP integration checks. The MCP tests use the official SDK client over HTTP and verify schema discovery, cart isolation, confirmation expiry, operation retries and the high-value approval. Each suite uses a fresh in-memory PostgreSQL instance.
 
 Install Chromium with `npx playwright install chromium`, then run `npm run test:ui` after building to verify the desktop and phone prototype.
 

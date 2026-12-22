@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
 import type { Database } from './db'
-import { carts, dishes, orders, previews, restaurants, users } from './schema'
+import { budgetApprovals, carts, dishes, editReceipts, orders, previews, restaurants, users } from './schema'
 
 type User = typeof users.$inferSelect
 type Restaurant = typeof restaurants.$inferSelect
@@ -89,7 +89,7 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
     await tx.update(previews).set({ active: false }).where(and(eq(previews.userId, cart.userId), eq(previews.active, true)))
   }
 
-  async function quote(tx: Transaction, user: User, cart: Cart, enforce = true): Promise<Quote> {
+  async function quote(tx: Transaction, user: User, cart: Cart, checkBudget = true): Promise<Quote> {
     if (!cart.lines.length) return emptyQuote
     const catalogue = await tx.select({ dish: dishes, restaurant: restaurants }).from(dishes)
       .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
@@ -100,16 +100,16 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       const row = rows.get(line.dishId)
       if (!row || row.restaurant.city !== user.city) throw new CommerceError(409, 'DISH_UNAVAILABLE', 'This dish is unavailable in your city.')
       if (restaurantId !== row.restaurant.id) throw new CommerceError(409, 'RESTAURANT_MISMATCH', 'An order can include one restaurant.')
-      if (enforce && !row.restaurant.isOpen) throw new CommerceError(409, 'RESTAURANT_CLOSED', 'This restaurant is closed.')
-      if (enforce && !isEligible(row.dish, user, cart.constraints)) throw new CommerceError(409, 'UNSAFE_DISH', 'This dish conflicts with the current diet or allergen exclusions.')
+      if (!row.restaurant.isOpen) throw new CommerceError(409, 'RESTAURANT_CLOSED', 'This restaurant is closed.')
+      if (!isEligible(row.dish, user, cart.constraints)) throw new CommerceError(409, 'UNSAFE_DISH', 'This dish conflicts with the current diet or allergen exclusions.')
       return { ...line, name: row.dish.name, unitPricePaise: row.dish.pricePaise, etaMinutes: etaMinutes(row.restaurant, row.dish, user) }
     })
     const totalPaise = lines.reduce((sum, line) => sum + line.quantity * line.unitPricePaise, 0)
     const eta = Math.max(...lines.map(line => line.etaMinutes))
-    if (enforce && budgetExceeded(totalPaise, user, cart.constraints)) {
+    if (checkBudget && budgetExceeded(totalPaise, user, cart.constraints)) {
       throw new CommerceError(409, 'BUDGET_EXCEEDED', 'The proposed total exceeds the active budget.', { proposedTotalPaise: totalPaise })
     }
-    if (enforce && cart.constraints.maxEta !== undefined && eta > cart.constraints.maxEta) {
+    if (cart.constraints.maxEta !== undefined && eta > cart.constraints.maxEta) {
       throw new CommerceError(409, 'ETA_EXCEEDED', 'The proposed order exceeds the delivery time limit.')
     }
     return { restaurantId, lines, totalPaise, etaMinutes: eta }
@@ -157,11 +157,18 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       const end = input.offset + input.limit
       return { restaurants: matches.slice(input.offset, end), count: matches.length, nextOffset: end < matches.length ? end : null }
     },
-    async menu(user: User, restaurantId: string) {
+    async menu(user: User, restaurantId: string, constraints?: Constraints) {
       const [restaurant] = await db.select().from(restaurants).where(and(eq(restaurants.id, restaurantId), eq(restaurants.city, user.city)))
       if (!restaurant) throw new CommerceError(404, 'RESTAURANT_NOT_FOUND', 'No restaurant with that ID in your city.')
       const menu = await db.select().from(dishes).where(eq(dishes.restaurantId, restaurantId)).orderBy(dishes.id)
-      return { restaurant, dishes: menu.map(dish => ({ ...dish, eligible: restaurant.isOpen && isEligible(dish, user, {}), etaMinutes: etaMinutes(restaurant, dish, user) })) }
+      const entries = menu.map(dish => {
+        const eta = etaMinutes(restaurant, dish, user)
+        const eligible = restaurant.isOpen && isEligible(dish, user, constraints ?? {}) && (
+          !constraints || (eta <= (constraints.maxEta ?? Infinity) && !budgetExceeded(dish.pricePaise, user, constraints))
+        )
+        return { ...dish, eligible, etaMinutes: eta }
+      })
+      return { restaurant, dishes: constraints ? entries.filter(dish => dish.eligible) : entries }
     },
     viewCart: (userId: string) => owned(userId, async (tx, user) => {
       const cart = await loadCart(tx, userId)
@@ -172,29 +179,65 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         return { ...cart, quote: null, blocker: { code: error.code, message: error.message } }
       }
     }),
-    editCart: (userId: string, input: z.infer<typeof editSchema>) => owned(userId, async (tx, user) => {
-      const cart = await loadCart(tx, userId)
-      if (input.expectedVersion !== undefined && input.expectedVersion !== cart.version) {
-        throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')
-      }
-      const counts = new Map(cart.lines.map(line => [line.dishId, line.quantity]))
-      const old = counts.get(input.dishId) ?? 0
-      if (input.operation === 'remove') counts.delete(input.dishId)
-      if (input.operation === 'set') counts.set(input.dishId, input.quantity)
-      if (input.operation === 'add') counts.set(input.dishId, old + input.quantity)
-      if (input.operation === 'swap') {
-        if (!old) throw new CommerceError(409, 'LINE_MISSING', 'That item is no longer in the cart.')
-        const replacement = input.replacementDishId!
-        counts.delete(input.dishId)
-        counts.set(replacement, (counts.get(replacement) ?? 0) + old)
-      }
-      if ([...counts.values()].some(value => value > 99)) throw new CommerceError(409, 'QUANTITY_LIMIT', 'Maximum quantity is 99 per item.')
-      const lines = [...counts].map(([dishId, quantity]) => ({ dishId, quantity }))
-      const updated = { ...cart, lines, version: cart.version + 1, constraints: lines.length ? tighten(cart.constraints, input.constraints) : {} }
-      const priced = input.operation === 'remove' ? null : await quote(tx, user, updated)
-      await saveCart(tx, updated)
-      return { ...updated, quote: priced }
-    }),
+    async editCart(userId: string, input: z.infer<typeof editSchema>) {
+      const result = await owned(userId, async (tx, user) => {
+        const { requestId, budgetChallenge, ...edit } = input
+        if (requestId) {
+          const [receipt] = await tx.select().from(editReceipts).where(and(eq(editReceipts.userId, userId), eq(editReceipts.requestId, requestId)))
+          if (receipt) {
+            if (!isDeepStrictEqual(receipt.input, input)) throw new CommerceError(409, 'REQUEST_ID_REUSED', 'Use a new request ID for a different edit.')
+            return receipt.result
+          }
+        }
+        const cart = await loadCart(tx, userId)
+        if (input.expectedVersion !== undefined && input.expectedVersion !== cart.version) {
+          throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')
+        }
+        const counts = new Map(cart.lines.map(line => [line.dishId, line.quantity]))
+        const old = counts.get(input.dishId) ?? 0
+        if (input.operation === 'remove') counts.delete(input.dishId)
+        if (input.operation === 'set') counts.set(input.dishId, input.quantity)
+        if (input.operation === 'add') counts.set(input.dishId, old + input.quantity)
+        if (input.operation === 'swap') {
+          if (!old) throw new CommerceError(409, 'LINE_MISSING', 'That item is no longer in the cart.')
+          const replacement = input.replacementDishId!
+          counts.delete(input.dishId)
+          counts.set(replacement, (counts.get(replacement) ?? 0) + old)
+        }
+        if ([...counts.values()].some(value => value > 99)) throw new CommerceError(409, 'QUANTITY_LIMIT', 'Maximum quantity is 99 per item.')
+        const lines = [...counts].map(([dishId, quantity]) => ({ dishId, quantity }))
+        const updated = { ...cart, lines, version: cart.version + 1, constraints: lines.length ? tighten(cart.constraints, input.constraints) : {} }
+        const priced = input.operation === 'remove' ? null : await quote(tx, user, updated, false)
+        if (priced && priced.totalPaise > user.budgetPaise) {
+          throw new CommerceError(409, 'BUDGET_EXCEEDED', 'The proposed total exceeds the profile budget.', {
+            proposedTotalPaise: priced.totalPaise, profileBudgetPaise: user.budgetPaise,
+          })
+        }
+        if (budgetChallenge) {
+          const [approval] = await tx.select().from(budgetApprovals).where(and(eq(budgetApprovals.userId, userId), eq(budgetApprovals.id, budgetChallenge)))
+          if (!priced || !approval || approval.version !== cart.version || approval.profileRevision !== user.profileRevision ||
+              approval.expiresAt <= clock() || approval.totalPaise !== priced.totalPaise || !isDeepStrictEqual(approval.input, edit)) {
+            throw new CommerceError(409, 'INVALID_BUDGET_CHALLENGE', 'Request a fresh budget approval for this cart edit.')
+          }
+          updated.constraints.maxTotal = priced.totalPaise / 100
+          updated.constraints.strictBudget = false
+        } else if (priced && budgetExceeded(priced.totalPaise, user, updated.constraints)) {
+          const [approval] = await tx.insert(budgetApprovals).values({
+            userId, input: edit, version: cart.version, profileRevision: user.profileRevision,
+            totalPaise: priced.totalPaise, expiresAt: new Date(clock().getTime() + 120000),
+          }).returning()
+          return new CommerceError(409, 'BUDGET_EXCEEDED', 'Confirm the proposed total before raising the order limit.', {
+            proposedTotalPaise: priced.totalPaise, budgetChallenge: approval.id, expiresAt: approval.expiresAt.toISOString(),
+          })
+        }
+        await saveCart(tx, updated)
+        const receipt = { lines: updated.lines, version: updated.version, constraints: updated.constraints, quote: priced }
+        if (requestId) await tx.insert(editReceipts).values({ userId, requestId, input, result: receipt })
+        return receipt
+      })
+      if (result instanceof CommerceError) throw result
+      return result
+    },
     preview: (userId: string, expectedVersion?: number) => owned(userId, async (tx, user) => {
       const cart = await loadCart(tx, userId)
       if (expectedVersion !== undefined && expectedVersion !== cart.version) throw new CommerceError(409, 'STALE_CART', 'Refresh the cart before previewing.')

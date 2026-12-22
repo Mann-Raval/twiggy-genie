@@ -1,6 +1,6 @@
 # Twiggy Genie · build roadmap
 
-**Commerce API and simulator implemented.** Phase 2 covers filtered catalogue search, versioned carts, checkout previews, order placement and cancellation. Next are the remaining guardrails and the MCP adapter. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
+**Commerce API and authenticated MCP verified locally.** The eight tools share checkout and cart safeguards with REST. The SDK client test connects over HTTP and exercises ordering, expiry, isolation, and both approval flows. Hosted HTTPS and the model-backed Genie conversation remain open. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
 
 The project has 100 core points and up to 30 bonus points, capped at 100. The final round weights the project and AI walkthrough equally. Keep a short decision log and one reproducible failure throughout development.
 

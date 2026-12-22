@@ -3,10 +3,17 @@ import { z } from 'zod'
 export const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const
 export const diets = ['veg', 'jain', 'eggetarian', 'nonveg'] as const
 export const allergens = ['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut'] as const
+const allergenAliases = {
+  peanuts: 'peanut', 'tree nuts': 'tree_nut', 'tree nut': 'tree_nut', tree_nuts: 'tree_nut',
+  eggs: 'egg', milk: 'dairy', soya: 'soy',
+} as const
+export const allergenSchema = z.string().trim().toLowerCase().pipe(
+  z.enum([...allergens, ...Object.keys(allergenAliases)]),
+).transform(value => allergenAliases[value as keyof typeof allergenAliases] ?? value)
 export const profileSchema = z.object({
   city: z.enum(cities),
   diet: z.enum(diets),
-  allergens: z.array(z.enum(allergens)).max(allergens.length).transform(values => [...new Set(values)]),
+  allergens: z.array(allergenSchema).max(20).transform(values => [...new Set(values)]),
   budget: z.number().positive().max(100000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7),
 })
 export const addressProfileSchema = profileSchema.extend({

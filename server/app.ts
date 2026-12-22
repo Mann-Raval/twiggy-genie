@@ -10,6 +10,7 @@ import type { Database } from './db'
 import { credentials, users } from './schema'
 import { CommerceError, createCommerce } from './commerce'
 import { editSchema, searchSchema } from '../shared/commerce'
+import { serveMcp } from './mcp'
 
 const loginSchema = z.object({
   email: z.string().email().max(254).transform(email => email.toLowerCase()),
@@ -114,6 +115,22 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     return res.json(serializeProfile(user))
   })
   const commerce = createCommerce(db, clock)
+  app.all('/mcp', express.json({ limit: '16kb' }), async (req, res) => {
+    res.set('Cache-Control', 'no-store')
+    const rpcError = (status: number, message: string) =>
+      res.status(status).json({ jsonrpc: '2.0', error: { code: -32000, message }, id: null })
+    if (req.get('Origin')) return rpcError(403, 'Browser-origin requests are not enabled for this server.')
+    const bearer = await authenticate(req, 'bearer')
+    if (!bearer) {
+      res.set('WWW-Authenticate', 'Bearer realm="twiggy"')
+      return rpcError(401, 'A valid Twiggy bearer token is required.')
+    }
+    if (req.method !== 'POST') {
+      res.set('Allow', 'POST')
+      return rpcError(405, 'This stateless endpoint accepts POST requests.')
+    }
+    await serveMcp(req, res, commerce, bearer.user)
+  })
   const actor = async (req: express.Request) => {
     const session = await authenticate(req, 'session')
     if (!req.get('Authorization') && session) return session.user

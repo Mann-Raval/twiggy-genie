@@ -8,7 +8,7 @@ Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle m
 
 Phase 1 uses PGlite for local setup and repeatable tests. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The current fixture and the account UI are separate. Profile edits persist, while demo orders only exist in browser state.
 
-Phase 2 implements the REST commerce flow. Cart constraints may tighten during an edit. User-approved budget increases and edit request IDs remain part of the follow-up guardrail phase. The simulator derives history from placement and cancellation timestamps when queried. Live event streaming is a later feature.
+REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps when queried. Live event streaming is a later feature.
 
 ```text
 Browser → /api/chat → Genie orchestrator → MCP client ─┐

@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { check, integer, pgTable, text, timestamp, uuid, boolean, doublePrecision, index, jsonb, unique } from 'drizzle-orm/pg-core'
-import type { CartLine, Constraints, Quote } from '../shared/commerce'
+import type { CartEdit, CartLine, Constraints, EditReceipt, Quote } from '../shared/commerce'
 
 export const users = pgTable('users', {
   id: uuid().primaryKey().defaultRandom(),
@@ -66,6 +66,23 @@ export const previews = pgTable('order_previews', {
   challenge: uuid(),
   active: boolean().notNull().default(true),
 }, table => [index('order_previews_user_idx').on(table.userId)])
+
+export const editReceipts = pgTable('cart_edit_receipts', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  requestId: text('request_id').notNull(),
+  input: jsonb().$type<CartEdit>().notNull(),
+  result: jsonb().$type<EditReceipt>().notNull(),
+}, table => [unique('cart_edit_receipts_owner_key').on(table.userId, table.requestId)])
+
+export const budgetApprovals = pgTable('cart_budget_approvals', {
+  id: uuid().primaryKey().defaultRandom(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  version: integer().notNull(),
+  profileRevision: integer('profile_revision').notNull(),
+  input: jsonb().$type<Omit<CartEdit, 'budgetChallenge' | 'requestId'>>().notNull(),
+  totalPaise: integer('total_paise').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, table => [index('cart_budget_approvals_user_idx').on(table.userId)])
 
 export const orders = pgTable('orders', {
   id: uuid().primaryKey().defaultRandom(),
