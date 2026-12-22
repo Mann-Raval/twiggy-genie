@@ -163,6 +163,12 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
                 }
               }
               const { budgetChallenge: _budgetChallenge, confirmation_id: _confirmation, second_confirmation: _second, ...safe } = data
+              if (name === 'search_restaurants' && Array.isArray(safe.restaurants)) {
+                // The browser can still follow the tool trace. Give the model a short list to choose from.
+                safe.restaurants = safe.restaurants.slice(0, 6).map((venue: { matchingDishes?: unknown[] }) => ({
+                  ...venue, matchingDishes: venue.matchingDishes?.slice(0, 4) ?? [],
+                }))
+              }
               return safe
             })
             dispatch = next.catch(() => {})

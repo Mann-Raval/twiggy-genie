@@ -1,6 +1,8 @@
 # Evaluation plan
 
-**No agent runs yet.** Dataset inspection and calculated examples are planning evidence only.
+Run `npm run eval` against a seeded server with a configured model. The runner uses the original request text and profiles, the live chat HTTP interface, and a fresh token per case. Reports default to `.local/eval/`.
+
+The first automated score uses catalogue checks and observable chat events. The text checks for refusal and clarification are heuristic. The report flags a result that needs review instead of awarding a pass when it cannot establish an expected behavior. Cases 5 and 6 remain in the denominator even though their catalogue references do not exercise the intended scenarios.
 
 ## Source audit
 

@@ -15,9 +15,11 @@
     "db:migrate": "tsx server/data.ts migrate",
     "db:seed": "tsx server/data.ts seed",
     "test": "tsx --test server/*.test.ts",
+    "eval": "tsx scripts/eval.ts",
     "test:ui": "playwright test"
   },
   "dependencies": {
+    "@ai-sdk/google": "4.0.148",
     "@ai-sdk/openai": "4.0.143",
     "@electric-sql/pglite": "^0.6.4",
     "@fontsource-variable/dm-sans": "^5.3.1",

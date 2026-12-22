@@ -15,7 +15,7 @@ Local data is stored in `.local/postgres` using PGlite. Stop the dev server befo
 
 ## Live Genie chat
 
-Copy the server settings from `.env.example` into `.env`. Set `GENIE_MODEL` to an available tool-calling chat model and `GENIE_MODEL_API_KEY` to its key. Set `GENIE_MODEL_BASE_URL` to the provider's OpenAI-compatible API base when using another provider. Restart the server, sign in, and select **Live chat**. The model key stays on the server.
+Copy the server settings from `.env.example` into `.env`. Set `GENIE_MODEL` to an available tool-calling chat model and `GENIE_MODEL_API_KEY` to its key. Set `GENIE_MODEL_PROVIDER=google` for Gemini. An existing Google Gemini base URL also selects the native Gemini adapter. For another OpenAI-compatible provider, set its API base in `GENIE_MODEL_BASE_URL`. Restart the server, sign in, and select **Live chat**. The model key stays on the server.
 
 Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds and simulated order status refreshes every three seconds while an order is visible.
 
@@ -88,5 +88,11 @@ For a quick checkout, mint a Bengaluru veg token with a ₹500 budget and peanut
 Run `npm run build` for type checking and the production bundle. Run `npm test` for catalogue, REST and MCP integration checks. The MCP tests use the official SDK client over HTTP and verify schema discovery, cart isolation, confirmation expiry, operation retries and the high-value approval. Each suite uses a fresh in-memory PostgreSQL instance.
 
 Install Chromium with `npx playwright install chromium`, then run `npm run test:ui` after building to verify the desktop and phone prototype.
+
+### Agent evaluation
+
+Seed and start the server with a configured model. Run `npm run eval` for all 40 supplied intents, or `npm run eval -- --cases 1,4` for a small pilot. Use `--url` to target a different running instance. Each case creates an isolated evaluation account and places simulated orders only after the runner observes a checkout preview.
+
+Results go to `.local/eval/summary.json` and `.local/eval/cases.jsonl`. Use `--out` to keep multiple runs. Cost is reported when both `--input-rate` and `--output-rate` are supplied in USD per million tokens and the run has complete usage. See [evaluation methodology](EVALS.md).
 
 [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Evaluation plan](EVALS.md)
