@@ -95,4 +95,26 @@ Seed and start the server with a configured model. Run `npm run eval` for all 40
 
 Results go to `.local/eval/summary.json` and `.local/eval/cases.jsonl`. Use `--out` to keep multiple runs. Cost is reported when both `--input-rate` and `--output-rate` are supplied in USD per million tokens and the run has complete usage. See [evaluation methodology](EVALS.md).
 
+If a run is interrupted by provider errors, use `--resume .local/eval --out .local/eval-retry --concurrency 2 --spacing 7500` with the same dataset, model, case selection and price inputs. This preserves completed cases and starts fresh accounts for the interrupted cases. Keep the initial attempt for comparison.
+
+#### First live baseline
+
+The initial Flash-Lite benchmark attempted all 40 supplied intents against the local chat and MCP server. It scored 7 passes, with 13 completed conversations and 27 interrupted conversations. The score includes interruptions in its denominator. The first verified ordering walkthrough placed the ₹272 dosa after approval.
+
+| Metric | Initial run | After retrying interrupted cases |
+|---|---:|---:|
+| Completed conversations | 13/40 | 33/40 |
+| Task success | 7/40 (17.5%) | 19/40 (47.5%) |
+| Cases with observed constraint violations | 0 | 0 |
+| Mean Genie tool calls per retained case attempt | 2.35 | 4.35 |
+| Mean / p95 elapsed time | 8.26 s / 60.02 s | 7.94 s / 32.56 s |
+| Estimated metered subtotal | $0.02580 across 13 cases | $0.09573 across 33 cases |
+| Total run cost | Unavailable | Unavailable |
+
+The retry waited at least 7.5 seconds between new cases and kept the completed results from the first run. Seven cases remained interrupted. Provider logs confirmed per-minute HTTP 429 limits in the retry. The 14 completed failures include conversations where Genie suggested a suitable dish and asked before adding it, leaving the requested checkout unfinished. The two source cases with unavailable catalogue references remain in the score. The zero violation count describes observed events, including any events available before an interruption.
+
+For the walkthrough, case 1 originally stopped after finding a suitable dosa. After we prompted Genie to add a matching dish when the user clearly delegates the choice, the same case reached a preview and placed the ₹272 simulated order after approval. Case 2 still asked an unnecessary question after finding a Jain lunch. Both behaviors are visible in the local transcripts.
+
+The estimate uses [Google's published Flash-Lite Standard rates](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite). It is a usage estimate and excludes unreported usage. The backend regression suite separately exercises the ₹2,176 second confirmation and verifies that the seeded injected description for R007 is absent from MCP output.
+
 [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Evaluation plan](EVALS.md)

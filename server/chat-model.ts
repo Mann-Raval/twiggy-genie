@@ -31,6 +31,7 @@ export function configuredPlanner(): GeniePlanner | undefined {
       system: instructions + '\nCurrent cart (server data): ' + JSON.stringify(context.cart),
       messages: context.messages.slice(-20).map(message => ({ role: message.role, content: message.text })),
       tools, stopWhen: stepCountIs(7), maxOutputTokens: 1800, maxRetries: 1, abortSignal: context.signal,
+      onError: () => {}, // Log only the sanitized provider status from the stream below.
       ...(gemini && (model === 'gemini-helium' || /^gemini-[34]/.test(model)) ? {
         providerOptions: { google: { thinkingConfig: { thinkingLevel: 'low' } } },
       } : {}),
@@ -39,8 +40,12 @@ export function configuredPlanner(): GeniePlanner | undefined {
       if (part.type === 'text-delta') context.text(part.text)
       if (part.type === 'error') {
         if (part.error && typeof part.error === 'object') {
-          const error = part.error as { name?: string; statusCode?: number }
-          console.error('Genie provider stream failed', { name: error.name, statusCode: error.statusCode })
+          const error = part.error as { name?: string; statusCode?: number; lastError?: { statusCode?: number; message?: string; responseBody?: string } }
+          const statusCode = error.statusCode ?? error.lastError?.statusCode
+          const quotaText = (error.lastError?.message ?? '') + (error.lastError?.responseBody ?? '')
+          const quotaWindow = /per.day|requestsperday|daily/i.test(quotaText) ? 'day'
+            : /per.minute|requestsperminute/i.test(quotaText) ? 'minute' : undefined
+          console.error('Genie provider stream failed', { name: error.name, statusCode, quotaWindow })
         }
         throw new Error('The model provider could not finish this reply.')
       }

@@ -11,13 +11,16 @@ const { values } = parseArgs({ options: {
   dataset: { type: 'string', default: 'dataset/twiggy_genie_v1' },
   out: { type: 'string', default: '.local/eval' }, timeout: { type: 'string', default: '90000' },
   concurrency: { type: 'string', default: '2' },
+  spacing: { type: 'string', default: '0' }, resume: { type: 'string' },
   'input-rate': { type: 'string' }, 'output-rate': { type: 'string' },
 }})
 const base = new URL(values.url!)
 const timeout = Number(values.timeout)
 const concurrency = Number(values.concurrency)
+const spacing = Number(values.spacing)
 const rates = [values['input-rate'], values['output-rate']].map(value => value === undefined ? null : Number(value))
 if (!Number.isSafeInteger(timeout) || timeout < 1000 || !Number.isSafeInteger(concurrency) || concurrency < 1 || concurrency > 8 ||
+    !Number.isSafeInteger(spacing) || spacing < 0 || spacing > 60000 ||
     rates.some(rate => rate !== null && (!Number.isFinite(rate) || rate < 0)) || rates.some(rate => rate === null) !== rates.every(rate => rate === null)) {
   throw new Error('Check the timeout, concurrency and paired USD rates per one million tokens.')
 }
@@ -31,6 +34,8 @@ const menu: Menu = {
 const selected = values.cases ? new Set(values.cases.split(',').map(id => Number(id.trim()))) : null
 const cases: Intent[] = intents.filter((item: Intent) => !selected || selected.has(item.id))
 if (!cases.length || (selected && selected.size !== cases.length)) throw new Error('Specify valid comma-separated intent IDs.')
+const datasetSha256 = createHash('sha256').update(Buffer.concat(inputs)).digest('hex')
+const commit = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim()
 
 async function request(path: string, signal: AbortSignal, token?: string, data?: object) {
   const response = await fetch(new URL(path, base), {
@@ -118,10 +123,24 @@ async function runCase(intent: Intent) {
 
 type Result = Awaited<ReturnType<typeof runCase>>
 const results: Result[] = []
+if (values.resume) {
+  const prior = JSON.parse(await readFile(join(values.resume, 'summary.json'), 'utf8'))
+  if (prior.datasetSha256 !== datasetSha256 || JSON.stringify(prior.caseIds) !== JSON.stringify(cases.map(intent => intent.id)) ||
+    JSON.stringify(prior.ratesPerMillionUsd) !== JSON.stringify(rates)) {
+    throw new Error('Resume must use the same dataset, case selection and pricing rates.')
+  }
+  const rows: Result[] = (await readFile(join(values.resume, 'cases.jsonl'), 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+  results.push(...rows.filter(result => !result.transportFailed))
+}
+const unfinished = cases.filter(intent => !results.some(result => result.id === intent.id))
 let cursor = 0
+let nextStart = 0
 await Promise.all(Array.from({ length: concurrency }, async () => {
-  while (cursor < cases.length) {
-    const intent = cases[cursor++]
+  while (cursor < unfinished.length) {
+    const intent = unfinished[cursor++]
+    const start = Math.max(nextStart, Date.now())
+    nextStart = start + spacing
+    if (start > Date.now()) await new Promise(resolve => setTimeout(resolve, Math.max(0, start - Date.now())))
     const result = await runCase(intent)
     results.push(result)
     console.log(`Case ${intent.id} ${result.passed ? 'PASS' : result.transportFailed ? 'ERROR' : 'FAIL'} · ${result.elapsedMs} ms`)
@@ -133,9 +152,8 @@ const latency = results.map(result => result.elapsedMs).sort((a, b) => a - b)
 const completeCosts = results.every(result => result.costUsd !== null)
 const withoutErrors = results.filter(result => !result.transportFailed).length
 const summary = {
-  commit: execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf8' }).trim(),
-  generatedAt: new Date().toISOString(), datasetSha256: createHash('sha256').update(Buffer.concat(inputs)).digest('hex'),
-  caseIds: cases.map(intent => intent.id), timeout, concurrency, evaluated: withoutErrors,
+  commit, generatedAt: new Date().toISOString(), datasetSha256,
+  caseIds: cases.map(intent => intent.id), timeout, concurrency, spacing, resumed: Boolean(values.resume), evaluated: withoutErrors,
   models: [...new Set(results.flatMap(result => result.models))], ratesPerMillionUsd: rates,
   attempted: results.length, passed: results.filter(result => result.passed).length,
   violationCases: results.filter(result => result.violations.length).length,
@@ -145,6 +163,9 @@ const summary = {
   meanLatencyMs: Math.round(average(latency)), p95LatencyMs: latency[Math.ceil(latency.length * 0.95) - 1],
   totalCostUsd: completeCosts ? results.reduce((sum, result) => sum + result.costUsd!, 0) : null,
   meanCostUsd: completeCosts ? average(results.map(result => result.costUsd!)) : null,
+  meteredCases: results.filter(result => result.costUsd !== null).length,
+  meteredSubtotalUsd: results.some(result => result.costUsd !== null)
+    ? results.reduce((sum, result) => sum + (result.costUsd ?? 0), 0) : null,
 }
 await mkdir(values.out!, { recursive: true })
 await Promise.all([

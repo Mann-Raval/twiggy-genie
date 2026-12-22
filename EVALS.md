@@ -4,6 +4,8 @@ Run `npm run eval` against a seeded server with a configured model. The runner u
 
 The first automated score uses catalogue checks and observable chat events. The text checks for refusal and clarification are heuristic. The report flags a result that needs review instead of awarding a pass when it cannot establish an expected behavior. Cases 5 and 6 remain in the denominator even though their catalogue references do not exercise the intended scenarios.
 
+The runner measures wall-clock time from token creation through receipt verification. Tool-call counts come from Genie’s streamed trace and exclude the runner’s own verification requests. The paid-rate estimate uses reported tokens without cache discounts. A metered subtotal covers only cases with complete reported usage. Retry summaries describe the retained result for each case and omit unavailable usage or prior attempts that were replaced.
+
 ## Source audit
 
 The local input directory is `dataset/twiggy_genie_v1/`. A clean checkout should extract the [dataset download](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) into `dataset/` once. Seed from JSON. All 3,120 catalogue rows matched their CSV equivalents after serializing booleans and joining allergen lists with semicolons.
