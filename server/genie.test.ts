@@ -36,10 +36,10 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   const address = server.address()
   assert(address && typeof address !== 'string')
   const host = 'http://127.0.0.1:' + address.port + '/api'
-  async function identity(budget: number) {
+  async function identity(budget: number, profile?: { city: string; diet: string; allergens: string[] }) {
     const response = await fetch(host + '/eval/token', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget }),
+      body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget, ...profile }),
     })
     assert.equal(response.status, 200)
     const { token } = await response.json()
@@ -122,4 +122,12 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert.equal((await savedQuick.json()).order, null)
   const previewed = await turn({ type: 'approve', approvalId: quickPreview.id }, quickUser)
   assert(previewed.some(event => event.type === 'order'))
+
+  const jainUser = await identity(600, { city: 'Hyderabad', diet: 'jain', allergens: ['dairy', 'peanut', 'soy'] })
+  const noSpicyMatch = await message('Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.', jainUser)
+  const explanation = noSpicyMatch.flatMap(event => event.type === 'delta' ? [event.text] : []).join(' ')
+  assert.match(explanation, /none reach spice level 4\/5/)
+  assert.equal(approval(noSpicyMatch), undefined)
+  assertNoOrder(noSpicyMatch)
+  assert(noSpicyMatch.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 0))
 })

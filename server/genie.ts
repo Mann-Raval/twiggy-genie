@@ -217,7 +217,11 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
                 const match = venues.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name })))
                   .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
                 if (!match) {
-                  text('I couldn’t find a meal that meets those limits. Would you like to allow a longer delivery time?')
+                  const milder = await execute('search_restaurants', { ...quick, limit: 1 })
+                  const hasMilder = Array.isArray(milder.restaurants) && milder.restaurants.length > 0
+                  text(typeof milder.error === 'string' ? 'I couldn’t finish checking alternatives. Your cart is unchanged.' : hasMilder
+                    ? 'I found meals that fit your saved diet, allergen exclusions, budget and delivery limit, but none reach spice level 4/5. Try a milder request if your spice preference is flexible.'
+                    : 'I couldn’t find a meal that fits your saved diet and allergen exclusions within that budget and delivery time. Try a different meal, budget or delivery window.')
                 } else {
                   const edit = await execute('add_to_cart', { dish_id: match.id, constraints: quick })
                   if (changed) {
