@@ -151,6 +151,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     const summary = latest ? await commerce.track(user.id, latest.id) : null
     res.json({ ...await genie.snapshot(user.id), order: summary && {
       orderId: summary.orderId, status: summary.status, totalPaise: summary.totalPaise,
+      lines: summary.lines, placedAt: summary.history[0]?.at,
     } })
   })
   app.post('/api/chat', chatLimit, async (req, res) => {

@@ -4,6 +4,8 @@ The current welcome screen uses an original ImageGen dosa photograph, a translat
 
 Motion references are [21st.dev Container Scroll Animation](https://preview.21st.dev/%40manuarora700/components/container-scroll-animation) and [OriginKit Flare Carousel](https://www.originkit.dev/components/flare-carousel). The project uses its own CSS and React implementation.
 
+The account dialog uses a green photo panel and a focused form, inspired by [21st.dev Split Login](https://21st.dev/%40mohammadshehadeh/components/login-03). The light and dark themes follow the device preference until the user makes a choice. Checkout reveals an itemized simulated receipt with a short paper and stamp animation. The reduced-motion preference removes the transitions. The print layout contains only the receipt.
+
 The built-in ImageGen tool produced the editorial artwork saved as `src/assets/masala-dosa.webp`. It illustrates the welcome screen without making a claim about a specific restaurant's food or ingredients.
 
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.

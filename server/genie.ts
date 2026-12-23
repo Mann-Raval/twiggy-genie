@@ -118,8 +118,11 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
               pending = { ...previous, id: randomUUID(), kind: 'second', challenge: second.challenge, totalPaise: second.totalPaise }
               text(`The total is ${rupees(second.totalPaise)}. Confirm once more to place this order.`)
             } else {
-              const order = data.order as { orderId: string; status: string; totalPaise: number }
-              emit({ type: 'order', order })
+              const order = data.order as Quote & { orderId: string; status: string; history: { at: string }[] }
+              emit({ type: 'order', order: {
+                orderId: order.orderId, status: order.status, totalPaise: order.totalPaise,
+                lines: order.lines, placedAt: order.history[0]?.at,
+              } })
               text(`Order placed for ${rupees(order.totalPaise)}. This is a simulated delivery.`)
             }
           }

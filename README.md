@@ -39,6 +39,8 @@ Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential f
 
 Budget edits and order placement require separate approvals. The model never receives placement, second-stage, or budget challenge credentials. A fresh yes or the current approval button authorizes only the action shown. The integration tests use a deterministic model substitute with the real REST, MCP and database paths. A configured provider is needed for live free-form ordering.
 
+Use the sun or moon button in the header to switch themes. After a simulated order is placed, the receipt shows its items, quantities and total. **Print receipt** opens the browser’s print view, where available you can also save it as PDF.
+
 ## Evaluation identity
 
 ```http

@@ -2,8 +2,8 @@ import { ArrowUp, Check, Clock, ReceiptText, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
 import { samplePrompt, Welcome } from './Welcome'
+import { formatRupees as money, Receipt } from './Receipt'
 
-const money = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(paise / 100)
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 type Tracked = Extract<ChatEvent, { type: 'order' }>['order']
 const deliverySteps = [
@@ -81,7 +81,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     const source = new EventSource('/api/orders/' + orderId + '/events')
     source.addEventListener('order', (event: MessageEvent<string>) => {
       const current: Tracked = JSON.parse(event.data)
-      setOrder(current)
+      setOrder(previous => previous?.orderId === current.orderId ? { ...previous, ...current } : previous)
       if (current.status === 'DELIVERED' || current.status === 'CANCELLED') source.close()
     })
     return () => source.close()
@@ -126,14 +126,14 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     }
   }
 
-  const slip = <>
-    <div className="slip-header"><ReceiptText size={19} /><h2>{order && !cart?.lines.length ? 'Your receipt' : 'Your order slip'}</h2></div>
+  const receipt = order && !cart?.lines.length ? order : null
+  const slip = receipt ? <Receipt key={receipt.orderId} {...receipt} /> : <>
+    <div className="slip-header"><ReceiptText size={19} /><h2>Your order slip</h2></div>
     {cart?.quote?.lines.map(line => <div key={line.dishId} className="slip-line"><span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b></div>)}
-    {!cart?.lines.length && <p className="slip-empty">{order ? 'Simulated order' : 'Your picks will show up here.'}</p>}
+    {!cart?.lines.length && <p className="slip-empty">Your picks will show up here.</p>}
     {cart?.blocker && <p className="notice">{cart.blocker.message}</p>}
     {!!cart?.quote?.etaMinutes && <p className="muted"><Clock size={14} /> About {cart.quote.etaMinutes} min</p>}
-    <div className="receipt-total"><span>Total</span><strong>{money(order && !cart?.lines.length ? order.totalPaise : cart?.quote?.totalPaise ?? 0)}</strong></div>
-    {order && !cart?.lines.length && <span className="stamp">{order.status.replaceAll('_', ' ').toLowerCase()}</span>}
+    <div className="receipt-total"><span>Total</span><strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></div>
   </>
   if (!signedIn) return <main className="live-login"><h1>Order with Genie</h1><p>Sign in to use your delivery preferences and live cart.</p><button className="primary" onClick={onSignIn}>Sign in to order</button></main>
 
@@ -171,7 +171,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">
-        <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ReceiptText size={17} /> View order slip <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
+        <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ReceiptText size={17} /> {receipt ? 'View receipt' : 'View order slip'} <strong>{money(receipt?.totalPaise ?? cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
           <textarea aria-label="Message Genie" placeholder="Ask for a meal…" rows={1} maxLength={1600} value={draft} disabled={!configured || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />

@@ -10,12 +10,19 @@ export type ChatInput = z.infer<typeof chatInput>
 export type ChatMessage = { role: 'user' | 'assistant'; text: string }
 export type ChatCart = EditReceipt & { blocker?: { code: string; message: string } | null }
 export type ChatApproval = { id: string; kind: 'budget' | 'checkout' | 'second'; totalPaise: number; expiresAt: string; quote?: Quote }
+export type ChatOrder = {
+  orderId: string
+  status: string
+  totalPaise: number
+  lines?: Quote['lines']
+  placedAt?: string
+}
 export type ChatEvent =
   | { type: 'delta'; text: string }
   | { type: 'trace'; tool: string; outcome: 'running' | 'done' | 'blocked'; elapsedMs?: number }
   | { type: 'cart'; cart: ChatCart }
   | { type: 'approval'; approval: ChatApproval | null }
-  | { type: 'order'; order: { orderId: string; status: string; totalPaise: number } }
+  | { type: 'order'; order: ChatOrder }
   | { type: 'usage'; inputTokens: number | null; outputTokens: number | null; model: string }
   | { type: 'complete'; messages: ChatMessage[] }
   | { type: 'error'; text: string }
