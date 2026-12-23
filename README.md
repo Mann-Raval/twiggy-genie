@@ -2,6 +2,10 @@
 
 Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The browser offers a scripted demo and a separate live Genie chat that calls the same MCP tools when a model is configured.
 
+**Live deployment** · [Website](https://twiggy-genie-m0p4.onrender.com) · [Live chat](https://twiggy-genie-m0p4.onrender.com/?live=1) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
+
+MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`. [Get a token and connect](#mcp-quickstart)
+
 ## Run locally
 
 Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`.
@@ -21,13 +25,15 @@ The [Render Blueprint](render.yaml) defines one web service and one managed Post
 2. When prompted for `GENIE_MODEL_API_KEY`, enter your Gemini key from Google AI Studio as a Render secret. The Blueprint selects `gemini-3.1-flash-lite`.
 3. Apply the Blueprint and wait for the health check to pass. Open the HTTPS service URL and sign up to try **Live chat**. The same URL with `/mcp` appended is the endpoint to give the judges.
 
-Verify the hosted build from your project checkout. Replace the example domain with Render’s actual HTTPS URL.
+Verify the hosted build from your project checkout.
 
 ```powershell
-npm.cmd run smoke -- --url https://your-service.onrender.com --chat --checkout
+npm.cmd run smoke -- --url https://twiggy-genie-m0p4.onrender.com --chat --checkout
 ```
 
 The command checks the website and its built JavaScript, database health, bearer auth, eight MCP schemas, seeded search, a model reply, simulated checkout, tracking and preview replay. Omit `--chat` to avoid model quota use. Omit `--checkout` to skip simulated order placement.
+
+The public deployment passed these checks on commit `a7f3f98`. MCP Inspector independently listed all eight tools on the same HTTPS endpoint. A separate browser test signed up, verified the secure session cookie, added a matching dish from Live chat, waited for approval, then showed the receipt and a delivery status update. The original 40-intent evaluation results below are from the local benchmark.
 
 The Blueprint uses free instances for the hackathon. Render can take about a minute to wake an idle free web service, and its free PostgreSQL database expires after 30 days. Confirm the database remains active through judging. [Render free plan limitations](https://render.com/docs/free)
 

@@ -1,6 +1,6 @@
 # Twiggy Genie · build roadmap
 
-**Genie chat calls the Commerce API through authenticated MCP.** A live Gemini run completed the ₹272 walkthrough, and the evaluation runner attempted all 40 supplied intents. See the [recorded results](README.md#first-live-baseline) for coverage and failures. Hosted HTTPS remains open. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
+**Hosted HTTPS is verified.** The public [website](https://twiggy-genie-m0p4.onrender.com) passed browser checkout and the public [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp) passed the release smoke test. See the [recorded local evaluation results](README.md#first-live-baseline) for intent coverage and failures. [Architecture and decisions](ARCHITECTURE.md) · [Evaluation plan](EVALS.md) · [Project skill](skills/twiggy-genie/SKILL.md)
 
 The project has 100 core points and up to 30 bonus points, capped at 100. The final round weights the project and AI walkthrough equally. Keep a short decision log and one reproducible failure throughout development.
 
@@ -41,9 +41,10 @@ Protect the complete ordering path, deployment, tests and walkthrough. Streaming
 
 ## Submission rehearsal
 
-The GitHub repository and live local evaluation results are available. The release Blueprint is in the repository. The hosted service and remote acceptance checks remain pending. Verify that the public repository creation timestamp meets the brief.
+The Render Blueprint is applied, and the hosted browser and MCP checks passed. The unauthenticated GitHub repository metadata request returned 404 during the release check. Confirm that the repository opens while signed out and that its creation timestamp meets the brief.
 
-- [ ] Public repository created after unlock, working HTTPS web URL and /mcp URL. Verify from a clean browser and MCP Inspector.
+- [x] Verify the HTTPS website in a clean browser and the remote `/mcp` endpoint with the official SDK client and MCP Inspector.
+- [ ] Confirm public repository access and creation time against the brief. Save screenshots or a recording for the walkthrough.
 - [ ] README covers setup, dataset download, migrations, seed, simulator timing, test-token example, client configuration, tool examples, measured results, limitations and demo steps.
 - [ ] CI runs type checks, unit tests and database/MCP integration tests. Check logs and public files for accidental personal data or credentials.
 - [ ] Explain why checkout authorization lives in a database transaction, show when Genie asks versus acts, and replay one real failed eval before and after its fix.
