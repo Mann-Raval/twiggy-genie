@@ -14,6 +14,8 @@ Genie can handle a fully parsed spicy meal request, an explicit request for a li
 
 A new named order starts with its own quantity, total price limit and delivery limit. An explicit delivery-time follow-up about the same named search preserves the original quantity and price limit. The commerce service still enforces profile restrictions and active cart constraints. A menu item can report whether an allergen, dietary rule or restaurant closure blocks a reorder.
 
+When a named dish has multiple eligible portion sizes or a size and a separate listing without one, Genie asks the user to choose before editing the cart. A pending size choice stays separate from checkout approval and expires after five minutes. A size answer adds the selected catalogue item through MCP, and checkout still requires explicit confirmation. Genie can try a spicier listing of the same dish and size from the same restaurant, using the menu’s spice ratings.
+
 REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps. The event endpoint reads that same simulator and pushes the current status on connect and whenever it changes.
 
 ```text

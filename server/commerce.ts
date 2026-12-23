@@ -135,11 +135,11 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
 
   return {
     async namedDishLocation(userId: string, name: string) {
-      const [user] = await db.select({ city: users.city }).from(users).where(eq(users.id, userId))
+      const [user] = await db.select({ city: users.city, budgetPaise: users.budgetPaise }).from(users).where(eq(users.id, userId))
       if (!user) return
       const locations = await db.selectDistinct({ city: restaurants.city }).from(dishes)
         .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(ilike(dishes.name, `%${name}%`))
-      if (locations.length) return { city: user.city, listed: locations.some(location => location.city === user.city) }
+      if (locations.length) return { ...user, listed: locations.some(location => location.city === user.city) }
     },
     async usualDish(userId: string) {
       const deliveredBy = new Date(clock().getTime() - deliverySeconds * 1000)

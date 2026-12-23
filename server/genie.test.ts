@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
-import { test } from 'node:test'
+import { test, type TestContext } from 'node:test'
 import { eq } from 'drizzle-orm'
 import type { ChatEvent, ChatInput } from '../shared/chat'
 import { createApp } from './app'
@@ -9,26 +9,10 @@ import { openDatabase } from './db'
 import { GenieProviderError, type GeniePlanner } from './genie'
 import { dishes } from './schema'
 
-test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
+async function startGenie(t: TestContext, fakePlanner: GeniePlanner) {
   const database = openDatabase('', 'memory://')
   await database.migrate()
   await seed(database.db)
-  const fakePlanner: GeniePlanner = async ({ messages, tools, execute, text }) => {
-    assert(!tools.some(tool => tool.name === 'place_order'))
-    assert.deepEqual(await execute('place_order', {}), { code: 'TOOL_NOT_AVAILABLE' })
-    const input = messages.at(-1)?.text
-    if (input === 'Rate limited') {
-      throw new GenieProviderError(429)
-    } else if (input === 'Find a spicy dosa') {
-      await execute('search_restaurants', { max_total: 300, min_spice: 4, max_eta_minutes: 30 })
-      await execute('add_to_cart', { dish_id: 'D2114', constraints: { max_total: 300, strict_budget: true } })
-      text('I found a spicy dosa.')
-    } else if (input === 'Make it two') {
-      await execute('add_to_cart', { dish_id: 'D2114', operation: 'set', quantity: 2 })
-    } else if (input === 'Order eight dosas') {
-      await execute('add_to_cart', { dish_id: 'D2114', quantity: 8 })
-    } else text('Which dish would you like?')
-  }
   let now = Date.now()
   const server = createApp(database.db, false, false, () => new Date(now), fakePlanner).listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -57,6 +41,24 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   const message = (text: string, auth = headers) => turn({ type: 'message', text }, auth)
   const approval = (events: ChatEvent[]) => events.flatMap(event => event.type === 'approval' && event.approval ? [event.approval] : []).at(-1)
   const assertNoOrder = (events: ChatEvent[]) => assert(!events.some(event => event.type === 'order'))
+  return { database, host, identity, headers, turn, message, approval, assertNoOrder, advance: (ms: number) => { now += ms } }
+}
+
+test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
+  const { database, host, identity, headers, turn, message, approval, assertNoOrder, advance } = await startGenie(t, async ({ messages, tools, execute, text }) => {
+    assert(!tools.some(tool => tool.name === 'place_order'))
+    assert.deepEqual(await execute('place_order', {}), { code: 'TOOL_NOT_AVAILABLE' })
+    const input = messages.at(-1)?.text
+    if (input === 'Rate limited') {
+      throw new GenieProviderError(429)
+    } else if (input === 'Find a spicy dosa') {
+      await execute('search_restaurants', { max_total: 300, min_spice: 4, max_eta_minutes: 30 })
+      await execute('add_to_cart', { dish_id: 'D2114', constraints: { max_total: 300, strict_budget: true } })
+      text('I found a spicy dosa.')
+    } else if (input === 'Order eight dosas') {
+      await execute('add_to_cart', { dish_id: 'D2114', quantity: 8 })
+    } else text('Which dish would you like?')
+  })
 
   assert.equal((await fetch(host + '/chat')).status, 401)
   const failed = await message('Rate limited')
@@ -135,7 +137,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert(noSpicyMatch.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 0))
 
   const dessertUser = await identity(600)
-  const dessert = await message('Add Gulab Jamun under ₹200', dessertUser)
+  const dessert = await message('Add regular Gulab Jamun under ₹200', dessertUser)
   const dessertPreview = approval(dessert)
   assert(dessertPreview?.quote && dessertPreview.totalPaise < 20000)
   assert.match(dessertPreview.quote.lines[0].name, /Gulab Jamun/)
@@ -176,7 +178,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
 
   const pendingDelivery = await message('What’s my usual?', dessertUser)
   assert(pendingDelivery.some(event => event.type === 'delta' && event.text.includes('don’t have a delivered order')))
-  now += 40000
+  advance(40000)
   const usual = await message('What’s my usual?', dessertUser)
   assert(usual.some(event => event.type === 'delta' && event.text.includes('Gulab Jamun')))
   assert.equal(approval(usual), undefined)
@@ -193,7 +195,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert.equal(reorderPreview.quote?.lines[0].dishId, dessertId)
   assertNoOrder(reorder)
   assert((await turn({ type: 'approve', approvalId: reorderPreview.id }, dessertUser)).some(event => event.type === 'order'))
-  now += 40000
+  advance(40000)
   const repeated = await message('What’s my usual?', dessertUser)
   assert(repeated.some(event => event.type === 'delta' && event.text.includes('most-ordered dish')))
   await database.db.update(dishes).set({ allergens: ['peanut'] }).where(eq(dishes.id, dessertId))
@@ -217,7 +219,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assertNoOrder(biryani)
 
   const mumbaiUser = await identity(1000, { city: 'Mumbai', diet: 'veg', allergens: [] })
-  const tooFast = await message('Order 3 Quinoa Salad under 950 within 1 min', mumbaiUser)
+  const tooFast = await message('Order 3 regular Quinoa Salad under 950 within 1 min', mumbaiUser)
   assert.equal(approval(tooFast), undefined)
   const timeQuestion = await message('change delivery time for quinoa salad', mumbaiUser)
   assert(timeQuestion.some(event => event.type === 'delta' && event.text === 'What maximum delivery time should I use for quinoa salad?'))
@@ -226,4 +228,49 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert(saladPreview?.quote && saladPreview.totalPaise < 95000)
   assert.equal(saladPreview.quote.lines[0].quantity, 3)
   assertNoOrder(found)
+})
+
+test('Genie asks for a size before editing and handles quantity and spice without the model', async t => {
+  const { host, identity, message, approval, assertNoOrder, advance } = await startGenie(t, async ({ text }) => {
+    text('Model fallback')
+  })
+  const puneUser = await identity(600, { city: 'Pune', diet: 'veg', allergens: [] })
+  const sizes = await message('Order lemon rice', puneUser)
+  assert(sizes.some(event => event.type === 'delta' && event.text.includes('Which size') &&
+    event.text.includes('Large') && event.text.includes('No size listed')))
+  assert.equal(approval(sizes), undefined)
+  assert(sizes.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+  assertNoOrder(await message('yes', puneUser))
+  const medium = await message('medium', puneUser)
+  assert(medium.some(event => event.type === 'delta' && event.text.includes('Which size')))
+  assert.equal(approval(medium), undefined)
+  const large = await message('large', puneUser)
+  assert.match(approval(large)?.quote?.lines[0].name ?? '', /Lemon Rice \(Large\)/)
+  assertNoOrder(large)
+  const spicier = await message('make it more spicy', puneUser)
+  assert(spicier.some(event => event.type === 'delta' && event.text.includes('spicier version')))
+  assert(!spicier.some(event => event.type === 'usage'))
+  const capped = await message('make 4', puneUser)
+  assert(capped.some(event => event.type === 'delta' && event.text.includes('saved budget')))
+  assert(capped.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.quantity === 1))
+  const two = await message('order 2 lemon rice', puneUser)
+  assert.equal(approval(two)?.quote?.lines[0].quantity, 2)
+  assertNoOrder(two)
+
+  const freshUser = await identity(600, { city: 'Pune', diet: 'veg', allergens: [] })
+  assert.equal(approval(await message('order lemon rice', freshUser)), undefined)
+  advance(301000)
+  const expired = await message('large', freshUser)
+  assert.equal(approval(expired), undefined)
+  assert(expired.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+
+  const spicyUser = await identity(600, { city: 'Bengaluru', diet: 'veg', allergens: [] })
+  const original = await fetch(host + '/cart/items', {
+    method: 'POST', headers: spicyUser, body: JSON.stringify({ dishId: 'D2103' }),
+  })
+  assert.equal(original.status, 200)
+  const hotter = await message('make it more spicy', spicyUser)
+  assert(hotter.some(event => event.type === 'delta' && event.text.includes('spice 2/5, up from 0/5')))
+  assert.equal(approval(hotter)?.quote?.lines[0].dishId, 'D2105')
+  assertNoOrder(hotter)
 })

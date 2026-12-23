@@ -37,10 +37,36 @@ export function parseQuickOrder(message: string): QuickOrder | null {
 }
 
 export function requestedQuantity(message: string) {
-  const match = /^(?:please )?make it (one|two|three|four|five|\d{1,2})[.!]?$/i.exec(message.trim())
+  const match = /^(?:please )?make (?:it )?(one|two|three|four|five|\d{1,2})[.!]?$/i.exec(message.trim())
   if (!match) return null
   const named = ['one', 'two', 'three', 'four', 'five'].indexOf(match[1].toLowerCase()) + 1
   return named || Number(match[1])
+}
+
+const portionSizes = ['regular', 'large', 'small', 'medium']
+const variantPattern = 'regular|large|small|medium|combo|special'
+const suffixVariant = new RegExp(`\\s*\\((${variantPattern})\\)$`, 'i')
+const prefixVariant = new RegExp(`^(${variantPattern}) `, 'i')
+const variantAnswer = new RegExp(`^(?:the )?(${variantPattern}|no size listed)(?: one| size)?(?: please)?[.!]?$`, 'i')
+
+export function menuVariant(name: string) {
+  return suffixVariant.exec(name)?.[1].toLowerCase()
+}
+
+export function menuDishName(name: string) {
+  return name.replace(suffixVariant, '').trim().toLowerCase()
+}
+
+export function isPortionSize(variant: string) {
+  return portionSizes.includes(variant)
+}
+
+export function requestedVariant(message: string) {
+  return variantAnswer.exec(message.trim())?.[1].toLowerCase()
+}
+
+export function asksForMoreSpice(message: string) {
+  return /^(?:please )?make (?:it|that|this) (?:more spicy|spicier)[.!]?$/i.test(message.trim())
 }
 
 export function parseLightMealOrder(message: string) {
@@ -55,15 +81,19 @@ export function parseMilderSwap(message: string) {
 }
 
 export function parseNamedAdd(message: string) {
-  const match = /^(?:please )?(?:add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' '))
+  const match = /^(?:please )?(add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' '))
   if (!match) return null
-  const quantity = Number(match[1] ?? 1)
-  const amount = match[3] === undefined ? undefined : Number(match[3])
-  const eta = match[5] === undefined ? undefined : Number(match[5]) - Number(match[4].toLowerCase() === 'under')
+  const quantity = Number(match[2] ?? 1)
+  const name = match[3].trim().toLowerCase()
+  const amount = match[4] === undefined ? undefined : Number(match[4])
+  const eta = match[6] === undefined ? undefined : Number(match[6]) - Number(match[5].toLowerCase() === 'under')
   if (quantity < 1 || (amount !== undefined && (amount <= 0 || amount > 100000)) ||
       (eta !== undefined && (eta < 1 || eta > 300))) return null
   return {
-    query: match[2].trim().toLowerCase(), quantity,
+    query: menuDishName(name.replace(prefixVariant, '')),
+    variant: menuVariant(name) ?? prefixVariant.exec(name)?.[1],
+    setQuantity: match[1].toLowerCase() === 'order' && match[2] !== undefined,
+    quantity,
     constraints: {
       ...(amount === undefined ? {} : { max_total: amount, strict_budget: true as const }),
       ...(eta === undefined ? {} : { max_eta_minutes: eta }),

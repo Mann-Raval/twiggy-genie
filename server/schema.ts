@@ -101,8 +101,19 @@ export type PendingApproval = ChatApproval & {
   edit?: Record<string, unknown>
 }
 
+export type PendingVariant = {
+  kind: 'variant'
+  expiresAt: string
+  cartVersion: number
+  quantity: number
+  constraints: Record<string, unknown>
+  options: { variant: string; dishId: string; name: string; pricePaise: number }[]
+}
+
+export type PendingTurn = PendingApproval | PendingVariant
+
 export const conversations = pgTable('genie_conversations', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
   messages: jsonb().$type<ChatMessage[]>().notNull(),
-  pending: jsonb().$type<PendingApproval>(),
+  pending: jsonb().$type<PendingTurn>(),
 })

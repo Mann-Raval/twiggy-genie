@@ -12,17 +12,23 @@ test('quick ordering carries every constraint into both search and checkout', ()
   assert.equal(parseQuickOrder(request + ' Only pizza.'), null)
   assert.equal(parseQuickOrder('something spicy under ₹0 in 30 minutes.'), null)
   assert.equal(requestedQuantity('make it two'), 2)
+  assert.equal(requestedQuantity('make 4'), 4)
 })
 
 test('named dishes use a strict price limit and do not silently drop clauses', () => {
   assert.deepEqual(parseNamedAdd('Add Gulab Jamun under ₹200'), {
-    query: 'gulab jamun', quantity: 1, constraints: { max_total: 200, strict_budget: true },
+    query: 'gulab jamun', quantity: 1, variant: undefined, setQuantity: false, constraints: { max_total: 200, strict_budget: true },
   })
   assert.equal(parseNamedAdd('Add Gulab Jamun under ₹200, dairy free'), null)
   assert.deepEqual(parseNamedAdd('order a 3 Quinoa Salad under 700 , which should come under 45 min'), {
-    query: 'quinoa salad', quantity: 3, constraints: { max_total: 700, strict_budget: true, max_eta_minutes: 44 },
+    query: 'quinoa salad', quantity: 3, variant: undefined, setQuantity: true,
+    constraints: { max_total: 700, strict_budget: true, max_eta_minutes: 44 },
   })
-  assert.deepEqual(parseNamedAdd('order dum biryani'), { query: 'dum biryani', quantity: 1, constraints: {} })
+  assert.deepEqual(parseNamedAdd('order dum biryani'), {
+    query: 'dum biryani', quantity: 1, variant: undefined, setQuantity: false, constraints: {},
+  })
+  assert.equal(parseNamedAdd('order large lemon rice')?.variant, 'large')
+  assert.equal(parseNamedAdd('add lemon rice (regular)')?.variant, 'regular')
   assert.equal(requestedTimeChange('change time for Quinoa Salad'), 'quinoa salad')
   assert.equal(deliveryTimeAnswer('within 60 minutes'), 60)
   assert.equal(deliveryTimeAnswer('yes'), null)
