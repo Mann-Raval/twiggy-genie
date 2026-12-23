@@ -43,6 +43,17 @@ export function requestedQuantity(message: string) {
   return named || Number(match[1])
 }
 
+export function parseLightMealOrder(message: string) {
+  const match = /^(?:please )?(?:get me|order(?: me)?) a light (jain|veg|vegetarian) (?:meal|lunch|dinner)[.!]?$/i.exec(message.trim().replace(/\s+/g, ' '))
+  if (!match) return null
+  return { diet: match[1].toLowerCase() === 'jain' ? 'jain' as const : 'veg' as const }
+}
+
+export function parseMilderSwap(message: string) {
+  const match = /^(?:please )?(?:swap|replace) (?:the )?(it|[\p{L}][\p{L}0-9 &()'-]{0,79}) (?:for|with) something less spicy[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
+  return match?.[1].toLowerCase() ?? null
+}
+
 export function parseNamedAdd(message: string) {
   const match = /^(?:please )?add (?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}) under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
   if (!match) return null

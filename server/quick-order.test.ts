@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
+import { parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -20,4 +20,11 @@ test('named dishes use a strict price limit and do not silently drop clauses', (
   })
   assert.equal(parseNamedAdd('Add Gulab Jamun under ₹200, dairy free'), null)
   assert.equal(parseNamedAdd('Add 2 Gulab Jamun under ₹200'), null)
+})
+
+test('light meal and milder swap parsers leave extra requests to the model', () => {
+  assert.deepEqual(parseLightMealOrder('Get me a light Jain lunch'), { diet: 'jain' })
+  assert.equal(parseLightMealOrder('Get me a light Jain lunch, no gluten'), null)
+  assert.equal(parseMilderSwap('Swap the paneer for something less spicy'), 'paneer')
+  assert.equal(parseMilderSwap('Swap it for something less spicy, no dairy'), null)
 })

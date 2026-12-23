@@ -7,9 +7,12 @@ import type { Quote } from '../shared/commerce'
 import type { Database } from './db'
 import { CommerceError } from './commerce'
 import { conversations, type PendingApproval } from './schema'
-import { parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
+import { parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
 
 type Args = Record<string, unknown>
+type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
+type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
+const lightMealNames = /\b(?:idli|upma|poha|khichdi|salad)\b/i
 export class GenieProviderError extends Error {
   constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
 }
@@ -160,6 +163,8 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
           const message = input.type === 'message' ? input.text : ''
           const quick = parseQuickOrder(message)
           const named = parseNamedAdd(message)
+          const lightMeal = parseLightMealOrder(message)
+          const milderSwap = parseMilderSwap(message)
           const quantity = requestedQuantity(message)
           let changed = false
           let reviewRequested = false
@@ -213,9 +218,7 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
               const search = await execute('search_restaurants', {
                 ...constraints, ...(quick ? { min_spice: 4, limit: 6 } : { query: named?.query, limit: 30 }),
               })
-              const venues = search.restaurants as { id: string; name: string; matchingDishes: {
-                id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number
-              }[] }[] | undefined
+              const venues = search.restaurants as SearchVenue[] | undefined
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
               else {
                 const match = venues
@@ -242,6 +245,56 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
                     const diet = quick?.diet === 'veg' ? ' Vegetarian.' : quick?.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
                     text(`I added ${match.name} from ${match.restaurant} to your cart. It costs ${rupees(match.pricePaise)} per item (under your ${rupees(constraints.max_total * 100)} limit), with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
                   } else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
+                }
+              }
+            }
+          } else if (lightMeal) {
+            if (cart.lines.length) {
+              text('Would you like to add a light meal from your current restaurant or change what’s in the cart?')
+            } else {
+              const search = await execute('search_restaurants', { ...lightMeal, limit: 30 })
+              const venues = search.restaurants as SearchVenue[] | undefined
+              const match = venues?.flatMap(venue => venue.matchingDishes.filter(dish =>
+                lightMealNames.test(dish.name) && !/\((?:large|combo)\)$/i.test(dish.name))
+                .map(dish => ({ ...dish, restaurant: venue.name })))
+                .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
+              if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
+              else if (!match) text('I couldn’t find a light meal that fits your preferences. Would you like me to search for other dishes?')
+              else {
+                const edit = await execute('add_to_cart', { dish_id: match.id, constraints: lightMeal })
+                if (changed) text(`I added ${match.name} from ${match.restaurant} for ${rupees(match.pricePaise)}. The menu doesn’t provide portion sizes or nutrition information.`)
+                else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
+              }
+            }
+          } else if (milderSwap) {
+            const quote = cart.quote
+            const matching = quote?.lines.filter(line => milderSwap === 'it' || line.name.toLowerCase().includes(milderSwap))
+            const current = matching?.length === 1 ? matching[0] : undefined
+            if (!cart.lines.length) text('Which dish would you like to look for? Your cart is empty.')
+            else if (!quote?.restaurantId) text(cart.blocker?.message ?? 'I couldn’t check the current cart. Your cart is unchanged.')
+            else if (!current) text('Which item in your cart would you like to swap for a milder dish?')
+            else {
+              const { diet, excludeAllergens, maxEta, maxTotal, strictBudget } = cart.constraints
+              const menu = await execute('get_menu', {
+                restaurant_id: quote.restaurantId, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
+              })
+              const dishes = menu.dishes as (MenuDish & { eligible: boolean })[] | undefined
+              const original = dishes?.find(dish => dish.id === current.dishId)
+              if (!dishes) text(String(menu.error ?? 'I couldn’t check this restaurant’s menu.'))
+              else if (!original) text('I couldn’t check the spice level of that item. Your cart is unchanged.')
+              else {
+                const unchangedTotal = quote.totalPaise - current.unitPricePaise * current.quantity
+                const limit = maxTotal === undefined ? Infinity : Math.round(maxTotal * 100) - Number(Boolean(strictBudget))
+                const replacement = dishes.filter(dish => dish.eligible && dish.spiceLevel < original.spiceLevel &&
+                  (milderSwap === 'it' || !dish.name.toLowerCase().includes(milderSwap)) &&
+                  unchangedTotal + dish.pricePaise * current.quantity <= limit &&
+                  current.quantity + (cart.lines.find(line => line.dishId === dish.id)?.quantity ?? 0) <= 99)
+                  .sort((a, b) => a.pricePaise - b.pricePaise || b.rating - a.rating || a.id.localeCompare(b.id))[0]
+                if (!replacement) text('I couldn’t find a milder replacement at this restaurant within your cart restrictions. Your cart is unchanged.')
+                else {
+                  const edit = await execute('add_to_cart', { dish_id: current.dishId, operation: 'swap', replacement_dish_id: replacement.id })
+                  if (changed) text(`I swapped ${current.name} for ${replacement.name} (spice ${replacement.spiceLevel}/5, down from ${original.spiceLevel}/5) and kept the same quantity.`)
+                  else if (!budget.approval) text(String(edit.error ?? 'That swap could not be applied.'))
                 }
               }
             }
