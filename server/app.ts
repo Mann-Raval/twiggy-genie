@@ -211,6 +211,39 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   app.get('/api/orders/:orderId', async (req, res) => {
     res.json(await commerce.track((await actor(req)).id, uuid.parse(req.params.orderId)))
   })
+  app.get('/api/orders/:orderId/events', async (req, res) => {
+    const user = await actor(req)
+    const orderId = uuid.parse(req.params.orderId)
+    const initial = await commerce.track(user.id, orderId)
+    if (res.destroyed) return
+    res.set({
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-store, no-transform',
+      'X-Accel-Buffering': 'no',
+    })
+    res.flushHeaders()
+    let lastStatus: string | undefined
+    let timer: ReturnType<typeof setTimeout> | undefined
+    res.once('close', () => clearTimeout(timer))
+    const publish = (order: typeof initial) => {
+      if (res.destroyed) return
+      if (order.status !== lastStatus) {
+        const { orderId, status, totalPaise } = order
+        res.write(`event: order\ndata: ${JSON.stringify({ orderId, status, totalPaise })}\n\n`)
+        lastStatus = status
+      } else {
+        res.write(': waiting\n\n')
+      }
+      if (order.status === 'DELIVERED' || order.status === 'CANCELLED') {
+        res.end()
+        return
+      }
+      timer = setTimeout(() => {
+        void commerce.track(user.id, orderId).then(publish).catch(() => res.end())
+      }, 1000)
+    }
+    publish(initial)
+  })
   app.post('/api/orders/:orderId/cancel', async (req, res) => {
     res.json(await commerce.cancel((await actor(req)).id, uuid.parse(req.params.orderId)))
   })

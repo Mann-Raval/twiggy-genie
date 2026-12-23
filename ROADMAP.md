@@ -37,7 +37,7 @@ Follow [the visual and motion specification](DESIGN.md). Build the ordering scre
 
 ## Scope if time gets tight
 
-Protect the complete ordering path, deployment, tests and walkthrough. Streaming and readable traces ship with chat. Add live order updates via SSE first, then Hinglish and opt-in suggestions from delivered orders with fresh policy checks. Defer voice, shared carts and weather until core gates pass. Shared carts would require a separate permission model.
+Protect the complete ordering path, deployment, tests and walkthrough. Streaming and readable traces ship with chat. Live order updates via SSE are implemented and tested locally. Hinglish and opt-in suggestions from delivered orders remain possible additions. Defer voice, shared carts and weather until core gates pass. Shared carts would require a separate permission model.
 
 ## Submission rehearsal
 

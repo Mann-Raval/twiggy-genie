@@ -8,9 +8,9 @@ Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle m
 
 Local setup and repeatable tests use PGlite. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The demo orders exist in browser state. Live chat, profiles, carts and simulated orders use the database.
 
-The live chat endpoint streams newline-delimited JSON. The AI SDK exposes shopping tools and a preview request to the configured model. The server holds the actual confirmation IDs and handles both approval types. Browser cart and delivery status refresh by polling. Chat turns are serialized per user within the current single Node process.
+The live chat endpoint streams newline-delimited JSON. The AI SDK exposes shopping tools and a preview request to the configured model. The server holds the actual confirmation IDs and handles both approval types. The browser polls the cart. Once checkout creates an order, an authenticated Server-Sent Events endpoint sends simulator status changes into chat and closes at a terminal status. Chat turns are serialized per user within the current single Node process.
 
-REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps when queried. Live event streaming is a later feature.
+REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps. The event endpoint reads that same simulator and pushes the current status on connect and whenever it changes.
 
 ```text
 Browser → /api/chat → Genie orchestrator → MCP client ─┐

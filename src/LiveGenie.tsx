@@ -1,11 +1,18 @@
-import { ArrowUp, Clock, ReceiptText, X } from 'lucide-react'
+import { ArrowUp, Check, Clock, ReceiptText, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
+import { samplePrompt, Welcome } from './Welcome'
 
-const sample = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
 const money = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(paise / 100)
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 type Tracked = Extract<ChatEvent, { type: 'order' }>['order']
+const deliverySteps = [
+  ['PLACED', 'Placed'],
+  ['ACCEPTED', 'Accepted'],
+  ['PREPARING', 'Preparing'],
+  ['OUT_FOR_DELIVERY', 'On the way'],
+  ['DELIVERED', 'Delivered'],
+] as const
 
 async function consumeStream(response: Response, consume: (event: ChatEvent) => void) {
   if (!response.ok || !response.body) throw new Error('Chat is unavailable. Sign in and try again.')
@@ -68,17 +75,17 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   }, [signedIn])
 
   const orderId = order?.orderId
-  const orderStatus = order?.status
+  const terminal = order?.status === 'DELIVERED' || order?.status === 'CANCELLED'
   useEffect(() => {
-    if (!orderId || orderStatus === 'DELIVERED' || orderStatus === 'CANCELLED') return
-    let mounted = true
-    const timer = window.setInterval(() => {
-      void fetch('/api/orders/' + orderId).then(async response => {
-        if (response.ok && mounted) setOrder(await response.json())
-      }).catch(() => {})
-    }, 3000)
-    return () => { mounted = false; window.clearInterval(timer) }
-  }, [orderId, orderStatus])
+    if (!orderId || terminal) return
+    const source = new EventSource('/api/orders/' + orderId + '/events')
+    source.addEventListener('order', (event: MessageEvent<string>) => {
+      const current: Tracked = JSON.parse(event.data)
+      setOrder(current)
+      if (current.status === 'DELIVERED' || current.status === 'CANCELLED') source.close()
+    })
+    return () => source.close()
+  }, [orderId, terminal])
 
   useEffect(() => {
     if (sheetOpen && !sheet.current?.open) sheet.current?.showModal()
@@ -132,9 +139,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
 
   return <main className="layout">
     <section className="conversation" aria-label="Genie live chat">
-      {messages.length === 0 && <div className="welcome"><h1>What sounds good?</h1><p>Tell Genie what you’re craving.</p>
-        <button className="suggestion" disabled={!configured} onClick={() => setDraft(sample)}>{sample} <ArrowUp size={17} /></button>
-      </div>}
+      {messages.length === 0 && <Welcome disabled={!configured} onTry={() => setDraft(samplePrompt)} />}
       {configured === false && <p className="notice">Live chat needs a model configured on the server. You can still try the demo.</p>}
       <div className="thread live-thread">
         {messages.map((message, index) => <p key={index} className={message.role === 'user' ? 'user-message' : 'match'}>{message.text}</p>)}
@@ -151,7 +156,18 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
             {approval.kind === 'budget' ? 'Update cart' : approval.kind === 'checkout' && approval.totalPaise > 200000 ? 'Continue to final confirmation' : 'Yes, place order'} · {money(approval.totalPaise)}
           </button>
         </section>}
-        {order && <section className="approval"><h2>Order status</h2><p role="status">{order.status.replaceAll('_', ' ')} · {money(order.totalPaise)}</p></section>}
+        {order && <section className="approval delivery-status">
+          <h2>Order status</h2>
+          <p role="status">{deliverySteps.find(([status]) => status === order.status)?.[1] ?? 'Cancelled'} · {money(order.totalPaise)}</p>
+          {order.status !== 'CANCELLED' && <ol className="delivery-steps" aria-label="Delivery progress">
+            {deliverySteps.map(([status, name], index) => {
+              const current = deliverySteps.findIndex(([step]) => step === order.status)
+              return <li key={status} aria-current={current === index ? 'step' : undefined} data-done={index <= current}>
+                <span aria-hidden="true">{index < current ? <Check size={13} /> : null}</span>{name}
+              </li>
+            })}
+          </ol>}
+        </section>}
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">

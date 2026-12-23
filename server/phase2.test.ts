@@ -38,6 +38,46 @@ test('Phase 2 commerce API', async t => {
   const preview = (token: string) => request('/orders/preview', token, {})
   const place = (token: string, confirmationId: string, extras = {}) => request('/orders', token, { confirmationId, ...extras })
 
+  await t.test('delivery events push the simulator stages only to the order owner', async () => {
+    const owner = await fresh()
+    const stranger = await fresh()
+    await add(owner)
+    const { data: quote } = await preview(owner)
+    const { data: receipt } = await place(owner, quote.confirmationId)
+    const url = 'http://127.0.0.1:' + address.port + '/api/orders/' + receipt.orderId + '/events'
+    const unauthorized = await fetch(url, { headers: { Authorization: 'Bearer ' + stranger } })
+    assert.equal(unauthorized.status, 404)
+    await unauthorized.body?.cancel()
+    const response = await fetch(url, { headers: { Authorization: 'Bearer ' + owner }, signal: AbortSignal.timeout(5000) })
+    assert.match(response.headers.get('content-type') ?? '', /text\/event-stream/)
+    const stream = response.body!.pipeThrough(new TextDecoderStream()).getReader()
+    let buffer = ''
+    const nextStatus = async () => {
+      while (true) {
+        const boundary = buffer.indexOf('\n\n')
+        if (boundary >= 0) {
+          const event = buffer.slice(0, boundary)
+          buffer = buffer.slice(boundary + 2)
+          const payload = event.split('\n').find(line => line.startsWith('data: '))
+          if (payload) return JSON.parse(payload.slice(6)).status
+          continue
+        }
+        const { value, done } = await stream.read()
+        assert(!done, 'Stream ended before the expected status.')
+        buffer += value
+      }
+    }
+    try {
+      assert.equal(await nextStatus(), 'PLACED')
+      millis += 12000
+      assert.equal(await nextStatus(), 'PREPARING')
+      millis += 28000
+      assert.equal(await nextStatus(), 'DELIVERED')
+    } finally {
+      await stream.cancel()
+    }
+  })
+
   await t.test('search returns a matching dish, menu flags safety and closed sites cannot take orders', async () => {
     const token = await fresh()
     assert.equal((await request('/restaurants')).status, 401)

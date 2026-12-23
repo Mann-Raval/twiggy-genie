@@ -47,6 +47,10 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   const cart = { version: 1, lines: [line], quote, constraints: {} }
   await page.route('**/api/profile', route => route.fulfill({ json: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 600 } }))
   await page.route('**/api/cart', route => route.fulfill({ json: { version: 0, lines: [], quote: null, constraints: {} } }))
+  await page.route('**/api/orders/*/events', route => route.fulfill({
+    contentType: 'text/event-stream',
+    body: 'event: order\ndata: ' + JSON.stringify({ orderId: id, status: 'DELIVERED', totalPaise: 27200 }) + '\n\n',
+  }))
   await page.route('**/api/chat', async route => {
     if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, messages: [], approval: null } })
     const input = route.request().postDataJSON()
@@ -67,4 +71,24 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
   await page.getByRole('button', { name: /Yes, place order/ }).click()
   await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
+  await expect(page.locator('[aria-current="step"]')).toHaveText('Delivered')
+})
+
+test('welcome artwork moves on scroll and respects reduced motion', async ({ page }, testInfo) => {
+  await page.goto('/')
+  expect(await page.getByRole('button', { name: 'Sign in' }).evaluate(element => {
+    const bounds = element.getBoundingClientRect()
+    return bounds.left >= 0 && bounds.right <= window.innerWidth
+  })).toBe(true)
+  await expect(page.locator('.plate-depth img')).toBeVisible()
+  await expect.poll(() => page.locator('.plate-depth img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+  await page.screenshot({ path: testInfo.outputPath('welcome.png') })
+  const scene = page.locator('.plate-depth')
+  const initial = await scene.evaluate(element => getComputedStyle(element).transform)
+  await page.evaluate(() => window.scrollTo(0, 240))
+  await expect.poll(() => scene.evaluate(element => getComputedStyle(element).transform)).not.toBe(initial)
+  await expect(page.getByRole('heading', { name: 'From craving to checkout' })).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(scene).toHaveCSS('animation-name', 'none')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth))
 })

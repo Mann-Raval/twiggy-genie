@@ -5,9 +5,10 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces'
 import { allergens, cities, diets } from '../shared/profile'
 import { LiveGenie } from './LiveGenie'
+import { OrderingGuide, samplePrompt, Welcome } from './Welcome'
 import './style.css'
 
-const prompt = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
+const prompt = samplePrompt
 const rupees = (amount: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(amount)
 type Stage = 'empty' | 'preview' | 'blocked' | 'placed'
 type Profile = { city: string; diet: string; allergens: string[]; budget: number; address: string | null }
@@ -79,7 +80,7 @@ function App() {
     <header className="topbar">
       <div className="top-content">
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
-        <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} />{profile?.city ?? 'Bengaluru'}<ChevronDown size={14} /></button>
+        <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
         <a className="mode-link" href={live ? '/' : '/?live=1'}>{live ? 'Demo' : 'Live chat'}</a>
         <button className="account-button" onClick={() => setAccountOpen(true)}><UserRound size={17} /><span>{profile ? 'Profile' : 'Sign in'}</span></button>
       </div>
@@ -88,12 +89,7 @@ function App() {
     <main className="layout">
       <section className="conversation" aria-label="Ordering demo">
         <p className="demo-label"><i /> Interactive prototype</p>
-        {stage === 'empty' ? <div className="welcome">
-          <div className="food-art" aria-hidden="true"><div className="plate"><div className="dosa"/><i className="chutney green"/><i className="chutney red"/><i className="chutney white"/></div></div>
-          <h1>What sounds good?</h1>
-          <p>Tell Genie what you’re craving.</p>
-          <button className="suggestion" onClick={() => { setDraft(prompt); composer.current?.focus() }}>{prompt} <ArrowUp size={17} /></button>
-        </div> : <div className="thread">
+        {stage === 'empty' ? <Welcome showGuide onTry={() => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
           <h1 className="thread-title">Your next meal</h1>
           <p className="user-message">{request}</p>
           <article className="match">
@@ -135,6 +131,7 @@ function App() {
       </section>
       <aside className="slip desktop-slip">{slip()}</aside>
     </main>
+    {stage === 'empty' && <OrderingGuide />}
     <dialog className="cart-dialog" ref={cartDialog} onClose={() => setSlipOpen(false)}>
       <button className="close" onClick={() => setSlipOpen(false)} aria-label="Close order slip"><X size={21} /></button>
       <div className="slip">{slip()}</div>

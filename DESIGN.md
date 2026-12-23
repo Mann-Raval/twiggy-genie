@@ -1,5 +1,13 @@
 # Twiggy Genie · the neighbourhood order slip
 
+The current welcome screen uses an original ImageGen dosa photograph, a translated foreground plate and a separate background ring. CSS perspective and scroll-driven transforms create depth. Buttons lift briefly on pointer hover and settle on press. The delivery timeline highlights the current step when its server event arrives. Reduced motion turns off the optional transforms.
+
+Motion references are [21st.dev Container Scroll Animation](https://preview.21st.dev/%40manuarora700/components/container-scroll-animation) and [OriginKit Flare Carousel](https://www.originkit.dev/components/flare-carousel). The project uses its own CSS and React implementation.
+
+The built-in ImageGen tool produced the editorial artwork saved as `src/assets/masala-dosa.webp`. It illustrates the welcome screen without making a claim about a specific restaurant's food or ingredients.
+
+> Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
+
 The first screen should feel like ordering a favourite meal at a local counter. Give the food the biggest illustration, the conversation the most space and the price the clearest type. Let the order slip become the receipt after checkout.
 
 ## First screen to build in Phase 1A
