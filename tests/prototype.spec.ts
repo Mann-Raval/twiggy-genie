@@ -72,10 +72,43 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByText('Found a dosa.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+  if (await page.getByRole('button', { name: /View cart · 1 item/ }).isVisible()) {
+    await page.getByRole('button', { name: /View cart · 1 item/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Your cart' })).toContainText('Masala dosa')
+    await page.getByRole('button', { name: 'Close cart' }).click()
+  } else {
+    await expect(page.getByRole('complementary', { name: 'Cart' })).toContainText('Masala dosa')
+  }
   await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
   await page.getByRole('button', { name: /Yes, place order/ }).click()
   await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
   await expect(page.locator('[aria-current="step"]')).toHaveText('Delivered')
+})
+
+test('the original spicy request fills the real cart and waits for checkout', async ({ page }, { project }) => {
+  await page.goto('/?live=1')
+  await page.getByRole('button', { name: 'Sign in to order' }).click()
+  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.getByLabel('Email').fill(`quick-${project.name}@example.test`)
+  await page.getByLabel('Password', { exact: true }).fill('Browser quick order password')
+  await page.getByLabel('Delivery address').fill('Test address')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  const prompt = page.getByRole('textbox', { name: 'Message Genie' })
+  await expect(prompt).toBeEnabled()
+  await prompt.fill('Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.')
+  await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByText(/I added .+spice level [45]\/5/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+  if (project.name === 'phone') {
+    await page.getByRole('button', { name: /View cart · 1 item/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Your cart' })).toContainText('1 item')
+    await page.getByRole('button', { name: 'Close cart' }).click()
+  } else {
+    await expect(page.getByRole('complementary', { name: 'Cart' })).toContainText('1 item')
+  }
+  await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
+  await page.getByRole('button', { name: /Yes, place order/ }).click()
+  await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
 })
 
 test('welcome artwork moves on scroll and respects reduced motion', async ({ page }, testInfo) => {

@@ -1,0 +1,44 @@
+import { allergenSchema, diets } from '../shared/profile'
+
+type Diet = typeof diets[number]
+export type QuickOrder = {
+  diet?: Diet
+  exclude_allergens: string[]
+  max_total: number
+  strict_budget: true
+  max_eta_minutes: number
+}
+
+// Match only a complete request whose constraints we can carry into both search and cart.
+export function parseQuickOrder(message: string): QuickOrder | null {
+  const normalized = message.trim().toLowerCase().replace(/[’‘]/g, "'").replace(/\s+/g, ' ')
+  const match = /^(?:(?:please )?(?:order|find(?: me)?|get me) )?something spicy under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)? (?:in|within|that arrives in) (\d+) minutes?(.*)$/.exec(normalized)
+  if (!match) return null
+  const [, amount, minutes, suffix] = match
+  const max_total = Number(amount)
+  const max_eta_minutes = Number(minutes)
+  if (max_total <= 0 || max_total > 100000 || max_eta_minutes < 1 || max_eta_minutes > 300) return null
+  const filters: QuickOrder = { max_total, max_eta_minutes, strict_budget: true, exclude_allergens: [] }
+  for (const clause of suffix.split(/[,.!] |[,.!]$| and /).map(part => part.trim()).filter(Boolean)) {
+    const diet = /^(?:(?:i am|i'm) )?(vegetarian|veg|jain|eggetarian|nonveg)$/.exec(clause)?.[1]
+    if (diet) {
+      const value = diet === 'vegetarian' ? 'veg' : diet as Diet
+      if (filters.diet && filters.diet !== value) return null
+      filters.diet = value
+      continue
+    }
+    const exclusion = /^(?:no|without) (.+)$/.exec(clause)?.[1]
+    const parsed = allergenSchema.safeParse(exclusion)
+    if (!parsed.success) return null
+    filters.exclude_allergens.push(parsed.data)
+  }
+  filters.exclude_allergens = [...new Set(filters.exclude_allergens)]
+  return filters
+}
+
+export function requestedQuantity(message: string) {
+  const match = /^(?:please )?make it (one|two|three|four|five|\d{1,2})[.!]?$/i.exec(message.trim())
+  if (!match) return null
+  const named = ['one', 'two', 'three', 'four', 'five'].indexOf(match[1].toLowerCase()) + 1
+  return named || Number(match[1])
+}

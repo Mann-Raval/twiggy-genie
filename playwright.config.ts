@@ -9,7 +9,10 @@ export default defineConfig({
   ],
   webServer: {
     command: 'npm start',
-    env: { PORT: '4173', NODE_ENV: 'test', DATABASE_URL: '', DATABASE_LOCATION: 'memory://' },
+    env: {
+      PORT: '4173', NODE_ENV: 'test', DATABASE_URL: '', DATABASE_LOCATION: 'memory://',
+      SEED_ON_START: '1', GENIE_MODEL_API_KEY: '',
+    },
     url: 'http://127.0.0.1:4173/api/health',
   },
 })

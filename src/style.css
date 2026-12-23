@@ -33,6 +33,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .live-login p { margin: 10px 0 20px; }
 .live-thread { white-space: pre-wrap; overflow-wrap: anywhere; }
 .live-thread [role=status]:empty { display: none; }
+.live-chat-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.live-chat-heading h1 { font-size: clamp(1.25rem, 3vw, 1.75rem); padding: 8px 0; }
+.live-chat-heading .text-button { font-size: .84rem; padding-inline: 4px; text-underline-offset: 3px; }
+.cart-count { margin-left: auto; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 99px; background: var(--soft, #f6e9d9); color: var(--muted); white-space: nowrap; }
 .layout { max-width: 1200px; margin: 0 auto; padding: 32px 28px; display: grid; grid-template-columns: minmax(0, 1fr) 344px; align-items: start; gap: 32px; }
 .conversation { min-width: 0; min-height: calc(100dvh - 142px); display: flex; flex-direction: column; }
 .demo-label { font-size: .83rem; color: var(--muted); display: flex; gap: 8px; align-items: center; }

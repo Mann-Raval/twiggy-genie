@@ -7,11 +7,13 @@ import type { Quote } from '../shared/commerce'
 import type { Database } from './db'
 import { CommerceError } from './commerce'
 import { conversations, type PendingApproval } from './schema'
+import { parseQuickOrder, requestedQuantity } from './quick-order'
 
 type Args = Record<string, unknown>
 export class GenieProviderError extends Error {
   constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
 }
+class GenieModelTimeout extends Error {}
 export type GenieTool = { name: string; description?: string; inputSchema: Args }
 export type GeniePlanner = (context: {
   messages: ChatMessage[]
@@ -32,6 +34,7 @@ function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
 
 function failureMessage(error: unknown, signal: AbortSignal) {
   if (signal.aborted) return 'Genie ran out of time or the connection closed. Check your cart before trying again.'
+  if (error instanceof GenieModelTimeout) return 'The AI model took too long to reply. Check your cart before trying again.'
   if (error instanceof GenieProviderError) {
     if (error.status === 429) return 'The AI provider is rate-limiting requests. Wait a minute, then check your cart and try again.'
     if (error.status === 401 || error.status === 403) return 'The AI provider rejected the server’s credentials or access. Check the provider settings.'
@@ -152,18 +155,20 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
           text('There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
         } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(input.text) && previous) {
           text('Okay. Your cart is unchanged.')
-        } else if (!planner) {
-          text('Live chat needs a model configured on the server. The demo is available from the header.')
         } else {
           const cart = await readCart()
-          const { tools } = await client.listTools()
+          const message = input.type === 'message' ? input.text : ''
+          const quick = parseQuickOrder(message)
+          const quantity = requestedQuantity(message)
           let changed = false
           let reviewRequested = false
           const budget = { approval: null as PendingApproval | null }
           let latestVersion = cart.version
+          let modelSignal: AbortSignal | undefined
           let dispatch: Promise<unknown> = Promise.resolve()
           const execute = (name: string, args: Args): Promise<Args> => {
             const next = dispatch.then(async () => {
+              modelSignal?.throwIfAborted()
               if (!modelTools.has(name)) return { code: 'TOOL_NOT_AVAILABLE' }
               if (name === 'preview_order') {
                 reviewRequested = true
@@ -199,9 +204,58 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
             dispatch = next.catch(() => {})
             return next
           }
-          await planner({ messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
-            name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
-          })), cart, execute, text, signal, usage: usage => emit({ type: 'usage', ...usage }) })
+          if (quick) {
+            if (cart.lines.length) {
+              text('You already have items in your cart. Say “review my cart” for a fresh preview, or tell me what you want to change.')
+            } else {
+              const search = await execute('search_restaurants', { ...quick, min_spice: 4, limit: 6 })
+              const venues = search.restaurants as { name: string; matchingDishes: {
+                id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number
+              }[] }[] | undefined
+              if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
+              else {
+                const match = venues.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name })))
+                  .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
+                if (!match) {
+                  text('I couldn’t find a meal that meets those limits. Would you like to allow a longer delivery time?')
+                } else {
+                  const edit = await execute('add_to_cart', { dish_id: match.id, constraints: quick })
+                  if (changed) {
+                    const allergy = quick.exclude_allergens.length
+                      ? ` The menu does not list ${quick.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
+                      : ''
+                    const diet = quick.diet === 'veg' ? ' Vegetarian.' : quick.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
+                    text(`I added ${match.name} from ${match.restaurant} to your cart. It costs ${rupees(match.pricePaise)} (under your ${rupees(quick.max_total * 100)} limit), with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
+                  } else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
+                }
+              }
+            }
+          } else if (/^(?:please )?(?:review|preview|show) (?:my |the )?cart[.!]?$/i.test(message)) {
+            reviewRequested = true
+          } else if (quantity !== null) {
+            if (quantity === 0) text('Use “remove it” to take an item out of the cart, or give me a quantity from 1 to 99.')
+            else if (cart.lines.length !== 1) text('Which dish would you like to change?')
+            else {
+              const edit = await execute('add_to_cart', { dish_id: cart.lines[0].dishId, operation: 'set', quantity })
+              if (changed) text(`Updated your cart to ${quantity}.`)
+              else if (!budget.approval) text(String(edit.error ?? 'That quantity could not be updated.'))
+            }
+          } else if (!planner) {
+            text('Free-form chat needs a model configured on the server. You can still try the suggested spicy meal request.')
+          } else {
+            const { tools } = await client.listTools()
+            const deadline = AbortSignal.timeout(25000)
+            modelSignal = AbortSignal.any([signal, deadline])
+            try {
+              await planner({ messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
+                name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
+              })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
+              if (deadline.aborted) throw new GenieModelTimeout()
+            } catch (error) {
+              if (deadline.aborted) throw new GenieModelTimeout()
+              throw error
+            }
+          }
           if (budget.approval) {
             pending = budget.approval
             text(`\n\nThe proposed total is ${rupees(pending.totalPaise)}. Approve this budget change to update the cart.`)

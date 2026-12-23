@@ -10,6 +10,8 @@ Local setup and repeatable tests use PGlite. The runtime selects the node-postgr
 
 The live chat endpoint streams newline-delimited JSON. The AI SDK exposes shopping tools and a preview request to the configured model. The server holds the actual confirmation IDs and handles both approval types. The browser polls the cart. Once checkout creates an order, an authenticated Server-Sent Events endpoint sends simulator status changes into chat and closes at a terminal status. Chat turns are serialized per user within the current single Node process.
 
+Genie can handle a fully parsed spicy meal request, an explicit cart review, and a quantity change for a single cart item without a model call. These actions still use authenticated MCP, preserve cart limits, and leave placement behind a separate approval. Unrecognized wording goes to the model so extra constraints are never silently discarded by the local parser.
+
 REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps. The event endpoint reads that same simulator and pushes the current status on connect and whenever it changes.
 
 ```text
