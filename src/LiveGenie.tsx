@@ -1,5 +1,6 @@
 import { ArrowUp, Check, Clock, ReceiptText, ShoppingBag, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
+import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
 import { Welcome } from './Welcome'
 import { demoMeals } from './demo-meals'
@@ -14,6 +15,14 @@ const deliverySteps = [
   ['OUT_FOR_DELIVERY', 'On the way'],
   ['DELIVERED', 'Delivered'],
 ] as const
+
+const replyElements = ['p', 'strong', 'em', 'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr']
+
+const GenieReply = memo(function GenieReply({ text }: { text: string }) {
+  return <div className="match genie-reply">
+    <Markdown allowedElements={replyElements} skipHtml unwrapDisallowed>{text}</Markdown>
+  </div>
+})
 
 async function consumeStream(response: Response, consume: (event: ChatEvent) => void) {
   if (!response.ok || !response.body) throw new Error('Chat is unavailable. Sign in and try again.')
@@ -163,8 +172,10 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       </div>}
       {configured === false && <p className="notice">The meal examples work here. Free-form chat needs a model configured on the server.</p>}
       <div className="thread live-thread">
-        {messages.map((message, index) => <p key={index} className={message.role === 'user' ? 'user-message' : 'match'}>{message.text}</p>)}
-        {streaming && <p className="match">{streaming}</p>}
+        {messages.map((message, index) => message.role === 'user'
+          ? <p key={index} className="user-message">{message.text}</p>
+          : <GenieReply key={index} text={message.text} />)}
+        {streaming && <GenieReply text={streaming} />}
         {trace.length > 0 && <details className="trace"><summary>Tool activity · {trace.filter(item => item.outcome === 'running').length}</summary>
           {trace.map((item, index) => <p key={index}>{item.tool} · {item.outcome}{item.elapsedMs === undefined ? '' : ` · ${item.elapsedMs} ms`}</p>)}
         </details>}

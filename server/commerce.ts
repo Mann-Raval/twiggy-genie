@@ -1,6 +1,7 @@
 import { and, desc, eq, ilike, inArray, isNull, lte } from 'drizzle-orm'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
+import { catalogueNameTerms, matchesCatalogueName } from '../shared/commerce'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
 import type { Database } from './db'
 import { budgetApprovals, carts, dishes, editReceipts, orders, previews, restaurants, users } from './schema'
@@ -137,8 +138,12 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
     async namedDishLocation(userId: string, name: string) {
       const [user] = await db.select({ city: users.city, budgetPaise: users.budgetPaise }).from(users).where(eq(users.id, userId))
       if (!user) return
-      const locations = await db.selectDistinct({ city: restaurants.city }).from(dishes)
-        .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(ilike(dishes.name, `%${name}%`))
+      const terms = catalogueNameTerms(name)
+      if (!terms.length) return
+      const listings = await db.selectDistinct({ city: restaurants.city, name: dishes.name }).from(dishes)
+        .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
+        .where(and(...terms.map(term => ilike(dishes.name, `%${term}%`))))
+      const locations = listings.filter(listing => matchesCatalogueName(listing.name, name))
       if (locations.length) return { ...user, listed: locations.some(location => location.city === user.city) }
     },
     async usualDish(userId: string) {
@@ -164,10 +169,10 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       const compare = (a: { etaMinutes: number; rating: number; id: string }, b: typeof a) =>
         a.etaMinutes - b.etaMinutes || b.rating - a.rating || a.id.localeCompare(b.id)
       const grouped = new Map<string, { restaurant: Restaurant; dishes: (Dish & { etaMinutes: number })[] }>()
-      const query = input.query?.toLowerCase()
+      const query = input.query
       for (const { dish, restaurant } of catalogue) {
         if (input.cuisine && !restaurant.cuisine.toLowerCase().includes(input.cuisine.toLowerCase())) continue
-        if (query && ![restaurant.name, dish.name].some(name => name.toLowerCase().includes(query))) continue
+        if (query && ![restaurant.name, dish.name].some(name => matchesCatalogueName(name, query))) continue
         if (restaurant.rating < (input.minRating ?? 0) || dish.spiceLevel < (input.minSpice ?? 0)) continue
         if (!isEligible(dish, user, input) || budgetExceeded(dish.pricePaise, user, input)) continue
         const eta = etaMinutes(restaurant, dish, user)

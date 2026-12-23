@@ -74,6 +74,15 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @keyframes reveal { from { opacity: 0; transform: translateY(6px); } }
 .match h2 { font-size: clamp(1.35rem, 3vw, 2rem); margin: 4px 0 10px; }
 .match small { font-size: .65em; color: var(--muted); }
+.genie-reply { white-space: normal; }
+.genie-reply > * { margin: 0; }
+.genie-reply > * + * { margin-top: .75em; }
+.genie-reply p { white-space: pre-line; }
+.genie-reply :is(ul, ol) { padding-inline-start: 1.4em; }
+.genie-reply li + li { margin-top: .3em; }
+.genie-reply :is(h1, h2, h3, h4, h5, h6) { font-size: 1.1em; }
+.genie-reply pre { white-space: pre-wrap; }
+.genie-reply blockquote { border-inline-start: 2px solid var(--line); padding-inline-start: .8em; }
 .muted, .dish-facts span { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .88rem; }
 .dish-facts { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
 .dish-facts .veg, .safety { color: var(--leaf); }

@@ -46,6 +46,8 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   const line = { dishId: 'D2114', quantity: 1, name: 'Masala dosa', unitPricePaise: 27200, etaMinutes: 20 }
   const quote = { restaurantId: 'R085', lines: [line], totalPaise: 27200, etaMinutes: 20 }
   const cart = { version: 1, lines: [line], quote, constraints: {} }
+  const reply = 'Found a dosa.\n\n* **Masala dosa**\n* **Idli sambar**\n\n[Menu label](https://example.test/menu)\n\n<span>HTML label</span>'
+  let saved = false
   await page.route('**/api/profile', route => route.fulfill({ json: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 600 } }))
   await page.route('**/api/cart', route => route.fulfill({ json: { version: 0, lines: [], quote: null, constraints: {} } }))
   await page.route('**/api/orders/*/events', route => route.fulfill({
@@ -53,14 +55,17 @@ test('live chat renders streamed cart and sends the current approval ID', async 
     body: 'event: order\ndata: ' + JSON.stringify({ orderId: id, status: 'DELIVERED', totalPaise: 27200 }) + '\n\n',
   }))
   await page.route('**/api/chat', async route => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, messages: [], approval: null } })
+    if (route.request().method() === 'GET') return route.fulfill({
+      json: { configured: true, messages: saved ? [{ role: 'assistant', text: reply }] : [], approval: null },
+    })
     const input = route.request().postDataJSON()
     const events = input.type === 'message' ? [
-      { type: 'delta', text: 'Found a dosa.' },
+      { type: 'delta', text: 'Found a dosa.\n\n* **Masala' },
+      { type: 'delta', text: reply.slice('Found a dosa.\n\n* **Masala'.length) },
       { type: 'trace', tool: 'add_to_cart', outcome: 'done', elapsedMs: 4 },
       { type: 'cart', cart },
       { type: 'approval', approval: { id, kind: 'checkout', totalPaise: 27200, quote, expiresAt: '2099-01-01T00:00:00.000Z' } },
-      { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text: 'Found a dosa.' }] },
+      { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text: reply }] },
     ] : [
       { type: 'order', order: { orderId: id, status: 'PLACED', totalPaise: 27200 } },
       { type: 'cart', cart: { version: 2, lines: [], quote: null, constraints: {} } },
@@ -70,9 +75,16 @@ test('live chat renders streamed cart and sends the current approval ID', async 
     return route.fulfill({ contentType: 'application/x-ndjson', body: events.map(event => JSON.stringify(event)).join('\n') + '\n' })
   })
   await page.goto('/?live=1')
-  await page.getByRole('textbox', { name: 'Message Genie' }).fill('Find a dosa')
+  await page.getByRole('textbox', { name: 'Message Genie' }).fill('Find a **dosa**')
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByText('Found a dosa.')).toBeVisible()
+  const menu = page.locator('.genie-reply')
+  await expect(menu.getByRole('listitem')).toHaveCount(2)
+  await expect(menu.locator('strong').first()).toHaveText('Masala dosa')
+  await expect(menu.getByText('Menu label')).toBeVisible()
+  await expect(menu.getByRole('link')).toHaveCount(0)
+  await expect(menu.locator('span')).toHaveCount(0)
+  await expect(page.getByText('Find a **dosa**', { exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
   if (await page.getByRole('button', { name: /View cart · 1 item/ }).isVisible()) {
     await page.getByRole('button', { name: /View cart · 1 item/ }).click()
@@ -90,6 +102,10 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await expect(composer).toBeFocused()
   await expect(composer).toHaveValue('Order my usual')
   await expect(page.getByRole('heading', { name: 'Review your order' })).toHaveCount(0)
+  saved = true
+  await page.reload()
+  await expect(menu.getByRole('listitem')).toHaveCount(2)
+  await expect(menu.locator('strong').last()).toHaveText('Idli sambar')
 })
 
 test('the original spicy request fills the real cart and waits for checkout', async ({ page }, { project }) => {

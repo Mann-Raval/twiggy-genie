@@ -273,4 +273,27 @@ test('Genie asks for a size before editing and handles quantity and spice withou
   assert(hotter.some(event => event.type === 'delta' && event.text.includes('spice 2/5, up from 0/5')))
   assert.equal(approval(hotter)?.quote?.lines[0].dishId, 'D2105')
   assertNoOrder(hotter)
+
+  const dosaUser = await identity(600, { city: 'Pune', diet: 'veg', allergens: [] })
+  const seeded = await fetch(host + '/cart/items', {
+    method: 'POST', headers: dosaUser, body: JSON.stringify({ dishId: 'D0710' }),
+  })
+  assert.equal(seeded.status, 200)
+  const menu = await message('which dishes are avaialable?', dosaUser)
+  assert(menu.some(event => event.type === 'delta' && /Tadka Junction 29[\s\S]*- \*\*/.test(event.text)))
+  assert(menu.some(event => event.type === 'trace' && event.tool === 'get_menu'))
+  assert(!menu.some(event => event.type === 'trace' && event.tool === 'add_to_cart'))
+  assert.equal(approval(menu), undefined)
+  assertNoOrder(menu)
+  const blockedDosa = await message('make 2 mysore dosa', dosaUser)
+  assert(blockedDosa.some(event => event.type === 'delta' && event.text.includes('₹686.00')))
+  assert(blockedDosa.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.quantity === 1))
+  assert.equal(approval(blockedDosa), undefined)
+  assertNoOrder(blockedDosa)
+
+  const emptyCart = await identity(700, { city: 'Pune', diet: 'veg', allergens: [] })
+  const twoDosas = await message('make 2 mysore dosa', emptyCart)
+  assert.equal(approval(twoDosas)?.quote?.lines[0].quantity, 2)
+  assert.match(approval(twoDosas)?.quote?.lines[0].name ?? '', /Mysore Masala Dosa/)
+  assertNoOrder(twoDosas)
 })

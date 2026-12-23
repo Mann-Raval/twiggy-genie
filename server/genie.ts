@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
-import type { Quote } from '../shared/commerce'
+import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
@@ -242,9 +242,29 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const location = !quick && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
-          const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => menuDishName(line.name).includes(named.query) &&
+          const menuQuestion = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu)[.!?]?$/i.test(message)
+          const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (choice && sizeAnswer) {
+          if (menuQuestion && cart.quote?.restaurantId) {
+            const { diet, excludeAllergens, maxEta } = cart.constraints
+            const menu = await execute('get_menu', {
+              restaurant_id: cart.quote.restaurantId, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
+            })
+            const dishes = menu.dishes as (MenuDish & { eligible: boolean })[] | undefined
+            const venue = menu.restaurant as { name: string } | undefined
+            if (!dishes || !venue) text(String(menu.error ?? 'I couldn’t check the menu right now.'))
+            else {
+              const choices = new Map<string, MenuDish>()
+              for (const dish of dishes.filter(item => item.eligible).sort((a, b) => b.rating - a.rating)) {
+                const baseName = menuDishName(dish.name)
+                if (!choices.has(baseName)) choices.set(baseName, dish)
+              }
+              const list = [...choices.values()].slice(0, 6)
+              text(list.length
+                ? `Here are available dishes from **${venue.name}** that match your dietary preferences:\n\n${list.map(dish => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`).join('\n')}`
+                : `I couldn’t find any available dishes at ${venue.name} that match your preferences.`)
+            }
+          } else if (choice && sizeAnswer) {
             const option = choice.options.find(candidate => candidate.variant === sizeAnswer)
             if (cart.version !== choice.cartVersion) text('Your cart changed. Please ask for the dish again to see the current size options.')
             else if (!option) { pending = choice; text(`That size isn’t available for this request. ${variantQuestion(choice)}`) }
@@ -308,7 +328,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 const candidates = venues
                   .filter(venue => !cart.quote?.restaurantId || venue.id === cart.quote.restaurantId)
                   .flatMap(venue => venue.matchingDishes
-                    .filter(dish => (!named || (menuDishName(dish.name).includes(named.query) &&
+                    .filter(dish => (!named || (matchesCatalogueName(menuDishName(dish.name), named.query) &&
                       (!named.variant || named.variant === menuVariant(dish.name)))) &&
                       (cart.quote?.totalPaise ?? 0) + dish.pricePaise * count <= limit)
                     .map(dish => ({ ...dish, restaurant: venue.name })))

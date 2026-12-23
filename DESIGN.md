@@ -10,6 +10,8 @@ The built-in ImageGen tool produced `src/assets/masala-dosa.webp` for the first 
 
 The current welcome and account screens use `src/assets/twiggy-platter.webp`, an original ImageGen cutout of a mixed Indian platter with vegetable biryani, dal makhani, idli, chutney, and gulab jamun. The illustration represents the range of dishes and does not show a specific menu item. Three sample orders now use separate names, prices, ETAs, and receipts. The browser tab uses our plum bowl-and-sparkle favicon in `public/twiggy.svg`.
 
+Live Chat renders Genie’s Markdown paragraphs, lists and emphasis while streaming and after a reload. Assistant replies use an allowlist of text elements. Raw HTML, clickable links and embedded media are excluded. User messages display as plain text.
+
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
 
 The first screen should feel like ordering a favourite meal at a local counter. Give the food the biggest illustration, the conversation the most space and the price the clearest type. Let the order slip become the receipt after checkout.

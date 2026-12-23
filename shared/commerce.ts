@@ -1,6 +1,18 @@
 import { z } from 'zod'
 import { allergenSchema, diets } from './profile'
 
+export function catalogueNameTerms(name: string): string[] {
+  return name.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+}
+
+export function matchesCatalogueName(name: string, query: string) {
+  if (name.toLowerCase().includes(query.toLowerCase())) return true
+  const terms = catalogueNameTerms(query)
+  if (terms.length < 2) return false
+  const nameTerms = catalogueNameTerms(name)
+  return terms.every(term => nameTerms.includes(term))
+}
+
 const dishId = z.string().regex(/^D\d{4}$/)
 const positivePrice = z.number().positive().max(100000).refine(value => Math.abs(value * 100 - Math.round(value * 100)) < 1e-7)
 export const constraintsSchema = z.object({
