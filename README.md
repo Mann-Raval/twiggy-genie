@@ -45,7 +45,9 @@ The tested Render model is `gemini-3.1-flash-lite`. Live chat keeps a message in
 
 The welcome screen offers three sample orders drawn from the dataset. Live chat can handle the constrained spicy-food example or a named order such as “Add Gulab Jamun under ₹200” through authenticated MCP even when the model provider is unavailable. It uses the real catalogue, saved profile, listed allergens and checkout safeguards. More open-ended requests still use the configured model, with a 25-second model deadline. Find **Your cart** beside the chat on desktop or tap **View cart** above the mobile composer.
 
-After a simulated delivery, ask “What’s my usual?” to see a suggestion from your delivered orders. Say “Order my usual” with an empty cart to add the suggested dish at today’s price and review it. Genie checks your current dietary preferences and allergens and waits for a fresh confirmation.
+The guided demo plays through sample orders. Live Chat accepts your own wording and searches the seeded catalogue in your profile’s city. Signing back in to the same account restores the saved conversation and most recent simulated receipt.
+
+After a simulated delivery, ask “What’s my usual?” to see a suggestion from your delivered orders. With an empty cart, type “Order my usual” or use the composer shortcut to fill in the request. After you send it, Genie checks your current dietary preferences and allergens, shows the current price, and waits for a fresh confirmation.
 
 Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. After checkout, the chat timeline receives simulator updates through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
 

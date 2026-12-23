@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'open Live chat', exact: true })).toHaveAttribute('href', '/?live=1')
   await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByRole('heading', { name: /Mysore Masala Dosa/ })).toBeVisible()
@@ -62,6 +63,7 @@ test('live chat renders streamed cart and sends the current approval ID', async 
       { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text: 'Found a dosa.' }] },
     ] : [
       { type: 'order', order: { orderId: id, status: 'PLACED', totalPaise: 27200 } },
+      { type: 'cart', cart: { version: 2, lines: [], quote: null, constraints: {} } },
       { type: 'complete', messages: [{ role: 'assistant', text: 'Order placed.' }] },
     ]
     if (input.type === 'approve') expect(input.approvalId).toBe(id)
@@ -83,6 +85,11 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await page.getByRole('button', { name: /Yes, place order/ }).click()
   await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
   await expect(page.locator('[aria-current="step"]')).toHaveText('Delivered')
+  await page.getByRole('button', { name: 'Order my usual' }).click()
+  const composer = page.getByRole('textbox', { name: 'Message Genie' })
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('Order my usual')
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toHaveCount(0)
 })
 
 test('the original spicy request fills the real cart and waits for checkout', async ({ page }, { project }) => {

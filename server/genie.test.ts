@@ -187,7 +187,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
 
   const dessertId = dessertPreview.quote.lines[0].dishId
   await database.db.update(dishes).set({ pricePaise: 17200 }).where(eq(dishes.id, dessertId))
-  const reorder = await message('Order my usual', dessertUser)
+  const reorder = await message('order my ususal', dessertUser)
   const reorderPreview = approval(reorder)
   assert.equal(reorderPreview?.totalPaise, 17200)
   assert.equal(reorderPreview.quote?.lines[0].dishId, dessertId)

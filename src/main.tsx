@@ -106,7 +106,7 @@ function App() {
     {live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Ordering demo">
-        <p className="demo-label"><i /> Interactive demo · Bengaluru</p>
+        <p className="demo-label"><i /> Guided demo · Bengaluru</p>
         {stage === 'empty' ? <Welcome showGuide onTry={prompt => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
           <h1 className="thread-title">Your next meal</h1>
           <p className="user-message">{meal.prompt}</p>
@@ -136,7 +136,7 @@ function App() {
         <footer className="compose-area">
           <button className="mobile-cart" onClick={() => setSlipOpen(true)}><ReceiptText size={17} /> {stage === 'placed' ? 'View receipt' : 'View order slip'} <strong>{stage === 'empty' ? '₹0' : total}</strong></button>
           <form className="composer" onSubmit={event => { event.preventDefault(); send() }}>
-            <textarea ref={composer} aria-label="Message Genie" placeholder="Ask for a meal…" rows={1} value={draft} onChange={event => setDraft(event.target.value)}
+            <textarea ref={composer} aria-label="Message Genie" placeholder="Try a demo prompt…" rows={1} value={draft} onChange={event => setDraft(event.target.value)}
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                   event.preventDefault()

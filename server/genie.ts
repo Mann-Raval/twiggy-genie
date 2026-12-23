@@ -30,8 +30,7 @@ export type GeniePlanner = (context: {
 
 const modelTools = new Set(['search_restaurants', 'get_menu', 'view_cart', 'add_to_cart', 'track_order', 'preview_order'])
 const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]?$/iu
-const askUsual = /^(?:what(?: is|'s|’s) )?my usual[.!?]?$/i
-const reorderUsual = /^(?:please )?(?:order|reorder|get me) my usual[.!]?$/i
+const usualRequest = /^(?:(?:(?:please )?(order|reorder|get me)|what(?: is|'s|’s)) )?my (?:usual|ususal|usaul)[.!?]?$/i
 const interruptedReply = 'Genie’s previous reply was interrupted. Check your cart before sending the request again.'
 function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
   return messages.at(-1)?.role === 'user' ? [...messages, { role: 'assistant', text: interruptedReply }] : messages
@@ -168,6 +167,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const lightMeal = parseLightMealOrder(message)
           const milderSwap = parseMilderSwap(message)
           const quantity = requestedQuantity(message)
+          const usualIntent = usualRequest.exec(message.replace(/\s+/g, ' '))
           let changed = false
           let reviewRequested = false
           const budget = { approval: null as PendingApproval | null }
@@ -213,8 +213,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             return next
           }
           const constraints = quick ?? named?.constraints
-          if (askUsual.test(message) || reorderUsual.test(message)) {
-            const reorder = reorderUsual.test(message)
+          if (usualIntent) {
+            const reorder = Boolean(usualIntent[1])
             const usual = await commerce.usualDish(userId)
             if (!usual) text('You don’t have a delivered order yet. What would you like to try?')
             else if (reorder && cart.lines.length) text('Your cart already has items. Would you like to review it before reordering?')

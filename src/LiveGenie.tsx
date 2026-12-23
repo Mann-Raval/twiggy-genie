@@ -47,8 +47,14 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const [error, setError] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const sheet = useRef<HTMLDialogElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
+
+  function startDraft(prompt: string) {
+    setDraft(prompt)
+    composer.current?.focus()
+  }
 
   useEffect(() => {
     if (!signedIn) return
@@ -148,11 +154,11 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
 
   return <main className="layout">
     <section className="conversation" aria-label="Genie live chat">
-      {messages.length === 0 && <Welcome disabled={configured === null} onTry={setDraft} />}
+      {messages.length === 0 && <Welcome disabled={configured === null} onTry={startDraft} />}
       {messages.length > 0 && <div className="live-chat-heading">
         <h1>Live chat</h1>
         {!cartCount && <div className="meal-examples" aria-label="Meal examples">
-          {demoMeals.map(example => <button type="button" key={example.id} disabled={busy || configured === null} onClick={() => setDraft(example.prompt)}>{example.label}</button>)}
+          {demoMeals.map(example => <button type="button" key={example.id} disabled={busy || configured === null} onClick={() => startDraft(example.prompt)}>{example.label}</button>)}
         </div>}
       </div>}
       {configured === false && <p className="notice">The meal examples work here. Free-form chat needs a model configured on the server.</p>}
@@ -186,9 +192,12 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">
+        {order?.status === 'DELIVERED' && cart && !cartCount && <div className="meal-examples">
+          <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>
+        </div>}
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}>{receipt ? <ReceiptText size={17} /> : <ShoppingBag size={17} />} {receipt ? 'View receipt' : `View cart · ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} <strong>{money(receipt?.totalPaise ?? cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
-          <textarea aria-label="Message Genie" placeholder="Ask for a meal…" rows={1} maxLength={1600} value={draft} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
+          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={draft} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
           <button className="send" aria-label="Send message" disabled={configured === null || busy || !draft.trim()}><ArrowUp size={23} /></button>
         </form>

@@ -136,6 +136,7 @@ dialog::backdrop { background: #301b3055; }
 .welcome-feature p { margin: 14px 0 21px; }
 .welcome-feature .suggestion { padding: 10px 10px 10px 14px; background: #fffaf0; font-size: .9rem; }
 .meal-examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.compose-area .meal-examples { margin: 0 0 8px; }
 .meal-examples button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-weight: 650; font-size: .82rem; }
 .meal-examples button:not(:disabled):hover { background: var(--soft, #f6e9d9); }
 .suggestion span { border-radius: 50%; background: var(--saffron); display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; }

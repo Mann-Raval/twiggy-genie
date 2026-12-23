@@ -6,7 +6,9 @@ export function Welcome({ onTry, disabled, showGuide }: { onTry: (prompt: string
   return <section className="welcome welcome-feature">
     <div className="welcome-copy">
       <h1>What sounds <em>good?</em></h1>
-      <p>From a comforting lunch to something sweet, tell Genie what you’re craving.</p>
+      {showGuide
+        ? <p>Try a sample order below, or <a href="/?live=1">open Live chat</a> to type your own request.</p>
+        : <p>Type your own meal request or start with an example below.</p>}
       <button className="suggestion" disabled={disabled} onClick={() => onTry(samplePrompt)}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
       <div className="meal-examples" aria-label="More meal examples">
         {demoMeals.slice(1).map(meal => <button type="button" key={meal.id} disabled={disabled} onClick={() => onTry(meal.prompt)}>
