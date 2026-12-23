@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { test } from 'node:test'
 import { count, eq } from 'drizzle-orm'
 import { createApp } from './app'
-import { seed } from './data'
+import { ensureCatalogue, seed } from './data'
 import { openDatabase } from './db'
 import { dishes, restaurants, users } from './schema'
 
@@ -28,12 +28,17 @@ test('Phase 1 catalogue, fresh bearer identities and browser profile isolation',
   const profile = { city: 'Bengaluru', diet: 'eggetarian', allergens: ['peanut'], budget: 500 }
 
   await t.test('loads the original dataset twice without duplicates', async () => {
-    for (let i = 0; i < 2; i++) assert.deepEqual(await seed(database.db), { restaurants: 120, dishes: 3000 })
+    assert.equal(await ensureCatalogue(database.db), true)
+    assert.deepEqual(await seed(database.db), { restaurants: 120, dishes: 3000 })
     assert.equal((await database.db.select({ count: count() }).from(restaurants))[0].count, 120)
     assert.equal((await database.db.select({ count: count() }).from(dishes))[0].count, 3000)
     const [dosa] = await database.db.select().from(dishes).where(eq(dishes.id, 'D2114'))
     assert.equal(dosa.restaurantId, 'R085')
     assert.equal(dosa.pricePaise, 27200)
+    await database.db.update(restaurants).set({ isOpen: false }).where(eq(restaurants.id, 'R085'))
+    assert.equal(await ensureCatalogue(database.db), false)
+    const [venue] = await database.db.select().from(restaurants).where(eq(restaurants.id, 'R085'))
+    assert.equal(venue.isOpen, false)
   })
   await t.test('identical eval requests create distinct users and usable tokens', async () => {
     const before = (await database.db.select({ count: count() }).from(users))[0].count

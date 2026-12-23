@@ -1,4 +1,4 @@
-name: Phase 1 checks
+name: Twiggy Genie checks
 on: [push, pull_request]
 jobs:
   test:
@@ -11,9 +11,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: |
-          curl --fail --retry 3 --location https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip --output /tmp/twiggy-dataset.zip
-          unzip -q /tmp/twiggy-dataset.zip -d dataset
+      - run: npm run dataset:download
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:ui

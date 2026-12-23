@@ -13,6 +13,24 @@ Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if exec
 
 Local data is stored in `.local/postgres` using PGlite. Stop the dev server before running a seed or migration against that directory. To use PostgreSQL, copy `.env.example` to `.env` and set `DATABASE_URL`. Production requires that URL and HTTPS for session cookies. The API serves the built frontend from `dist/` after `npm run build`.
 
+## Deploy to Render
+
+The [Render Blueprint](render.yaml) defines one web service and one managed PostgreSQL database in Singapore. The service builds the website, verifies and downloads the official dataset, and runs migrations before listening. It seeds an empty catalogue and preserves an existing one. The web app and MCP share the same HTTPS domain. Render supplies the private database connection string.
+
+1. Open the [Render Blueprint setup](https://dashboard.render.com/blueprints) and select the `Mann-Raval/twiggy-genie` repository and `phase-2-commerce` branch.
+2. When prompted for `GENIE_MODEL_API_KEY`, enter your Gemini key from Google AI Studio as a Render secret. The Blueprint selects `gemini-3.1-flash-lite`.
+3. Apply the Blueprint and wait for the health check to pass. Open the HTTPS service URL and sign up to try **Live chat**. The same URL with `/mcp` appended is the endpoint to give the judges.
+
+Verify the hosted build from your project checkout. Replace the example domain with Render’s actual HTTPS URL.
+
+```powershell
+npm.cmd run smoke -- --url https://your-service.onrender.com --chat --checkout
+```
+
+The command checks the website and its built JavaScript, database health, bearer auth, eight MCP schemas, seeded search, a model reply, simulated checkout, tracking and preview replay. Omit `--chat` to avoid model quota use. Omit `--checkout` to skip simulated order placement.
+
+The Blueprint uses free instances for the hackathon. Render can take about a minute to wake an idle free web service, and its free PostgreSQL database expires after 30 days. Confirm the database remains active through judging. [Render free plan limitations](https://render.com/docs/free)
+
 ## Live Genie chat
 
 Copy the server settings from `.env.example` into `.env`. Set `GENIE_MODEL` to an available tool-calling chat model and `GENIE_MODEL_API_KEY` to its key. Set `GENIE_MODEL_PROVIDER=google` for Gemini. An existing Google Gemini base URL also selects the native Gemini adapter. For another OpenAI-compatible provider, set its API base in `GENIE_MODEL_BASE_URL`. Restart the server, sign in, and select **Live chat**. The model key stays on the server.

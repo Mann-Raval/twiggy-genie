@@ -41,7 +41,7 @@ Protect the complete ordering path, deployment, tests and walkthrough. Streaming
 
 ## Submission rehearsal
 
-Remote repository creation, deployment and live evals remain pending. Verify the unlock time before creating the public repository. Keep the creation timestamp as evidence.
+The GitHub repository and live local evaluation results are available. The release Blueprint is in the repository. The hosted service and remote acceptance checks remain pending. Verify that the public repository creation timestamp meets the brief.
 
 - [ ] Public repository created after unlock, working HTTPS web URL and /mcp URL. Verify from a clean browser and MCP Inspector.
 - [ ] README covers setup, dataset download, migrations, seed, simulator timing, test-token example, client configuration, tool examples, measured results, limitations and demo steps.

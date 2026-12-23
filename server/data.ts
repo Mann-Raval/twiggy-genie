@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { sql } from 'drizzle-orm'
+import { count, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { allergens, cities } from '../shared/profile'
 import { openDatabase, type Database } from './db'
@@ -54,6 +54,19 @@ export async function seed(db: Database, directory = process.env.DATASET_DIR || 
     }
   })
   return { restaurants: venues.length, dishes: meals.length }
+}
+
+export async function ensureCatalogue(db: Database) {
+  const [[venues], [meals]] = await Promise.all([
+    db.select({ count: count() }).from(restaurants),
+    db.select({ count: count() }).from(dishes),
+  ])
+  if (venues.count === 120 && meals.count === 3000) return false
+  if (venues.count !== 0 || meals.count !== 0) {
+    throw new Error('Incomplete catalogue. Verify the dataset and run db:seed before starting the release.')
+  }
+  await seed(db)
+  return true
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
