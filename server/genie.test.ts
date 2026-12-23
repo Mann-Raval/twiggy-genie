@@ -130,4 +130,13 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert.equal(approval(noSpicyMatch), undefined)
   assertNoOrder(noSpicyMatch)
   assert(noSpicyMatch.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 0))
+
+  const dessertUser = await identity(600)
+  const dessert = await message('Add Gulab Jamun under ₹200', dessertUser)
+  const dessertPreview = approval(dessert)
+  assert(dessertPreview?.quote && dessertPreview.totalPaise < 20000)
+  assert.match(dessertPreview.quote.lines[0].name, /Gulab Jamun/)
+  assertNoOrder(dessert)
+  const dessertCheckout = await turn({ type: 'approve', approvalId: dessertPreview.id }, dessertUser)
+  assert.match(dessertCheckout.find(event => event.type === 'order')?.order.lines?.[0]?.name ?? '', /Gulab Jamun/)
 })

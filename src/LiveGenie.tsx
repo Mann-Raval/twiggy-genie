@@ -1,7 +1,8 @@
 import { ArrowUp, Check, Clock, ReceiptText, ShoppingBag, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
-import { samplePrompt, Welcome } from './Welcome'
+import { Welcome } from './Welcome'
+import { demoMeals } from './demo-meals'
 import { formatRupees as money, Receipt } from './Receipt'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
@@ -147,12 +148,14 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
 
   return <main className="layout">
     <section className="conversation" aria-label="Genie live chat">
-      {messages.length === 0 && <Welcome disabled={configured === null} onTry={() => setDraft(samplePrompt)} />}
+      {messages.length === 0 && <Welcome disabled={configured === null} onTry={setDraft} />}
       {messages.length > 0 && <div className="live-chat-heading">
         <h1>Live chat</h1>
-        {!cartCount && <button type="button" className="text-button" disabled={busy || configured === null} onClick={() => setDraft(samplePrompt)}>Try the spicy meal example</button>}
+        {!cartCount && <div className="meal-examples" aria-label="Meal examples">
+          {demoMeals.map(example => <button type="button" key={example.id} disabled={busy || configured === null} onClick={() => setDraft(example.prompt)}>{example.label}</button>)}
+        </div>}
       </div>}
-      {configured === false && <p className="notice">The spicy meal example works here. Free-form chat needs a model configured on the server.</p>}
+      {configured === false && <p className="notice">The meal examples work here. Free-form chat needs a model configured on the server.</p>}
       <div className="thread live-thread">
         {messages.map((message, index) => <p key={index} className={message.role === 'user' ? 'user-message' : 'match'}>{message.text}</p>)}
         {streaming && <p className="match">{streaming}</p>}

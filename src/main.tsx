@@ -5,14 +5,14 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces'
 import { allergens, cities, diets } from '../shared/profile'
 import { LiveGenie } from './LiveGenie'
-import { OrderingGuide, samplePrompt, Welcome } from './Welcome'
+import { OrderingGuide, Welcome } from './Welcome'
+import { demoMeals, type DemoMeal } from './demo-meals'
 import { Receipt } from './Receipt'
 import { useTheme } from './theme'
-import accountArt from './assets/masala-dosa.webp'
+import accountArt from './assets/twiggy-platter.webp'
 import './style.css'
 import './finishing.css'
 
-const prompt = samplePrompt
 const rupees = (amount: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2, minimumFractionDigits: 0 }).format(amount)
 type Stage = 'empty' | 'preview' | 'blocked' | 'placed'
 type Profile = { city: string; diet: string; allergens: string[]; budget: number; address: string | null }
@@ -36,7 +36,7 @@ function App() {
   const [stage, setStage] = useState<Stage>('empty')
   const [quantity, setQuantity] = useState(1)
   const [draft, setDraft] = useState('')
-  const [request, setRequest] = useState('')
+  const [meal, setMeal] = useState<DemoMeal>(demoMeals[0])
   const [notice, setNotice] = useState('')
   const [accountOpen, setAccountOpen] = useState(false)
   const [slipOpen, setSlipOpen] = useState(false)
@@ -48,36 +48,44 @@ function App() {
     if (slipOpen && dialog && !dialog.open) dialog.showModal()
     if (!slipOpen && dialog?.open) dialog.close()
   }, [slipOpen])
-  const total = rupees(quantity * 272)
+  const total = rupees(quantity * meal.price)
+  const doubled = rupees(2 * meal.price)
+  const menuName = `${meal.name} (${meal.variant})`
+
+  function doubleQuantity() {
+    if (2 * meal.price >= meal.budget) setStage('blocked')
+    else setQuantity(2)
+  }
 
   function send() {
     const value = draft.trim()
     if (!value) return
     setDraft('')
     setNotice('')
-    if (value === prompt) {
-      setRequest(value)
+    const example = demoMeals.find(dish => dish.prompt.toLowerCase() === value.toLowerCase())
+    if (example) {
+      setMeal(example)
       setStage('preview')
       setQuantity(1)
     } else if (stage === 'preview' && quantity === 1 && /^make it (two|2)[.!]?$/i.test(value)) {
-      setStage('blocked')
+      doubleQuantity()
     } else if (stage === 'preview' && /^yes[.!]?$/i.test(value)) {
       setStage('placed')
     } else {
-      setNotice(stage === 'empty' ? 'Try the example request to explore this prototype.' :
+      setNotice(stage === 'empty' ? 'Try one of the meal examples, or open Live chat for your own request.' :
         'Use the actions below the order summary to continue the demo.')
     }
   }
 
   function slip() {
-    if (stage === 'placed') return <Receipt totalPaise={quantity * 27200} status="Placed · demo" lines={[
-      { dishId: 'D2114', name: 'Mysore Masala Dosa', quantity, unitPricePaise: 27200 },
+    if (stage === 'placed') return <Receipt totalPaise={quantity * meal.price * 100} status="Placed · demo" lines={[
+      { dishId: meal.id, name: menuName, quantity, unitPricePaise: meal.price * 100 },
     ]} />
     return <>
       <div className="slip-header"><ReceiptText size={19} /><h2>Your order slip</h2></div>
       {stage === 'empty' ? <p className="slip-empty">Your picks will show up here.</p> : <>
-        <div className="slip-line"><span>{quantity} × Mysore Masala Dosa</span><strong>{total}</strong></div>
-        <p className="muted"><Clock size={14} /> About 20 min</p>
+        <div className="slip-line"><span>{quantity} × {menuName}</span><strong>{total}</strong></div>
+        <p className="muted"><Clock size={14} /> About {meal.eta} min</p>
       </>}
       <div className="receipt-total"><span>Total</span><strong aria-live="polite">{stage === 'empty' ? '₹0' : total}</strong></div>
     </>
@@ -98,29 +106,29 @@ function App() {
     {live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Ordering demo">
-        <p className="demo-label"><i /> Interactive prototype</p>
-        {stage === 'empty' ? <Welcome showGuide onTry={() => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
+        <p className="demo-label"><i /> Interactive demo · Bengaluru</p>
+        {stage === 'empty' ? <Welcome showGuide onTry={prompt => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
           <h1 className="thread-title">Your next meal</h1>
-          <p className="user-message">{request}</p>
+          <p className="user-message">{meal.prompt}</p>
           <article className="match">
-            <p className="muted">Sweet Corner 85 · Bengaluru</p>
-            <h2>Mysore Masala Dosa <small>(Regular)</small></h2>
-            <div className="dish-facts"><strong>₹272 each</strong><span><Clock size={16} />20 min</span><span>Spice 4/5</span><span className="veg"><Leaf size={16} />Veg</span></div>
-            <p className="safety">No peanut listed. Cross-contact is unknown.</p>
+            <p className="muted">{meal.restaurant} · Bengaluru</p>
+            <h2>{meal.name} <small>({meal.variant})</small></h2>
+            <div className="dish-facts"><strong>{rupees(meal.price)} each</strong><span><Clock size={16} />{meal.eta} min</span><span>Spice {meal.spice}/5</span><span className="veg"><Leaf size={16} />Veg</span></div>
+            <p className="safety">{meal.allergens.length ? `Listed allergens: ${meal.allergens.join(', ')}.` : 'No peanut listed.'} Cross-contact is unknown.</p>
           </article>
-          <details className="trace"><summary>Demo tool activity</summary><p>search_restaurants · Bengaluru, veg, no peanut, under ₹300, within 30 min</p><p>add_to_cart · D2114 · {quantity} item{quantity === 1 ? '' : 's'}</p><p>preview_order · {total}</p></details>
+          <details className="trace"><summary>Demo tool activity</summary><p>search_restaurants · Bengaluru · {meal.label} · under {rupees(meal.budget)}</p><p>add_to_cart · {meal.id} · {quantity} item{quantity === 1 ? '' : 's'}</p><p>preview_order · {total}</p></details>
           <section className="approval" aria-live="polite">
             {stage === 'blocked' ? <>
-              <h2>Two would cost ₹544.</h2><p>Your limit is under ₹300. The slip still has one dosa.</p>
-              <button className="primary" onClick={() => { setQuantity(2); setStage('preview') }}>Raise limit to ₹544 and update cart</button>
+              <h2>Two would cost {doubled}.</h2><p>Your limit is under {rupees(meal.budget)}. The slip still has one item.</p>
+              <button className="primary" onClick={() => { setQuantity(2); setStage('preview') }}>Raise limit to {doubled} and update cart</button>
               <button className="text-button" onClick={() => setStage('preview')}>Keep one</button>
             </> : stage === 'placed' ? <>
-              <h2>Demo order placed</h2><p>{quantity} dosa{quantity === 1 ? '' : 's'} · {total} · Simulated receipt</p>
+              <h2>Demo order placed</h2><p>{quantity} × {meal.name} · {total} · Simulated receipt</p>
               <button className="text-button" onClick={() => { setStage('empty'); setNotice('') }}>Start over</button>
             </> : <>
-              <h2>Review your demo order</h2><p>{quantity} × Mysore Masala Dosa · {total} · 20 min</p>
+              <h2>Review your demo order</h2><p>{quantity} × {meal.name} · {total} · {meal.eta} min</p>
               <button className="primary" onClick={() => setStage('placed')}>Yes, place demo order · {total}</button>
-              {quantity === 1 && <button className="text-button" onClick={() => setStage('blocked')}>Make it two</button>}
+              {quantity === 1 && <button className="text-button" onClick={doubleQuantity}>Make it two</button>}
             </>}
           </section>
         </div>}

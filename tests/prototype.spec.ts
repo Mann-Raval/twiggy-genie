@@ -113,6 +113,11 @@ test('the original spicy request fills the real cart and waits for checkout', as
 
 test('welcome artwork moves on scroll and respects reduced motion', async ({ page }, testInfo) => {
   await page.goto('/')
+  const favicon = await page.locator('link[rel="icon"]').getAttribute('href')
+  expect(favicon).toBe('/twiggy.svg')
+  const icon = await page.request.get(favicon!)
+  expect(icon.ok()).toBe(true)
+  expect(icon.headers()['content-type']).toMatch(/image\/svg\+xml/)
   expect(await page.getByRole('button', { name: 'Sign in' }).evaluate(element => {
     const bounds = element.getBoundingClientRect()
     return bounds.left >= 0 && bounds.right <= window.innerWidth
@@ -128,6 +133,21 @@ test('welcome artwork moves on scroll and respects reduced motion', async ({ pag
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(scene).toHaveCSS('animation-name', 'none')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth))
+})
+
+test('a different meal carries its own price and name through the demo', async ({ page }, { project }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Dal Makhani' }).click()
+  await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByRole('heading', { name: 'Dal Makhani (Combo)' })).toBeVisible()
+  await page.getByRole('button', { name: 'Make it two' }).click()
+  await expect(page.getByRole('heading', { name: 'Two would cost ₹368.' })).toBeVisible()
+  await page.getByRole('button', { name: 'Raise limit to ₹368 and update cart' }).click()
+  await page.getByRole('button', { name: 'Yes, place demo order · ₹368' }).click()
+  if (project.name === 'phone') await page.getByRole('button', { name: /View receipt/ }).click()
+  const receipt = project.name === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
+  await expect(receipt).toContainText('Dal Makhani')
+  await expect(receipt.locator('.receipt-total')).toContainText('₹368')
 })
 
 test('theme persists and the account form can show its password', async ({ page }, testInfo) => {

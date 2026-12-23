@@ -7,7 +7,7 @@ import type { Quote } from '../shared/commerce'
 import type { Database } from './db'
 import { CommerceError } from './commerce'
 import { conversations, type PendingApproval } from './schema'
-import { parseQuickOrder, requestedQuantity } from './quick-order'
+import { parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
 
 type Args = Record<string, unknown>
 export class GenieProviderError extends Error {
@@ -159,6 +159,7 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
           const cart = await readCart()
           const message = input.type === 'message' ? input.text : ''
           const quick = parseQuickOrder(message)
+          const named = parseNamedAdd(message)
           const quantity = requestedQuantity(message)
           let changed = false
           let reviewRequested = false
@@ -193,7 +194,7 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
                 }
               }
               const { budgetChallenge: _budgetChallenge, confirmation_id: _confirmation, second_confirmation: _second, ...safe } = data
-              if (name === 'search_restaurants' && Array.isArray(safe.restaurants)) {
+              if (modelSignal && name === 'search_restaurants' && Array.isArray(safe.restaurants)) {
                 // The browser can still follow the tool trace. Give the model a short list to choose from.
                 safe.restaurants = safe.restaurants.slice(0, 6).map((venue: { matchingDishes?: unknown[] }) => ({
                   ...venue, matchingDishes: venue.matchingDishes?.slice(0, 4) ?? [],
@@ -204,32 +205,42 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
             dispatch = next.catch(() => {})
             return next
           }
-          if (quick) {
-            if (cart.lines.length) {
+          const constraints = quick ?? named?.constraints
+          if (constraints) {
+            if (cart.lines.length && (quick || !cart.quote?.restaurantId)) {
               text('You already have items in your cart. Say “review my cart” for a fresh preview, or tell me what you want to change.')
             } else {
-              const search = await execute('search_restaurants', { ...quick, min_spice: 4, limit: 6 })
-              const venues = search.restaurants as { name: string; matchingDishes: {
+              const search = await execute('search_restaurants', {
+                ...constraints, ...(quick ? { min_spice: 4, limit: 6 } : { query: named?.query, limit: 30 }),
+              })
+              const venues = search.restaurants as { id: string; name: string; matchingDishes: {
                 id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number
               }[] }[] | undefined
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
               else {
-                const match = venues.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name })))
+                const match = venues
+                  .filter(venue => !cart.quote?.restaurantId || venue.id === cart.quote.restaurantId)
+                  .flatMap(venue => venue.matchingDishes
+                    .filter(dish => !named || dish.name.toLowerCase().includes(named.query))
+                    .map(dish => ({ ...dish, restaurant: venue.name })))
                   .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
-                if (!match) {
+                if (!match && quick) {
                   const milder = await execute('search_restaurants', { ...quick, limit: 1 })
                   const hasMilder = Array.isArray(milder.restaurants) && milder.restaurants.length > 0
                   text(typeof milder.error === 'string' ? 'I couldn’t finish checking alternatives. Your cart is unchanged.' : hasMilder
                     ? 'I found meals that fit your saved diet, allergen exclusions, budget and delivery limit, but none reach spice level 4/5. Try a milder request if your spice preference is flexible.'
                     : 'I couldn’t find a meal that fits your saved diet and allergen exclusions within that budget and delivery time. Try a different meal, budget or delivery window.')
+                } else if (!match) {
+                  text(cart.lines.length ? 'I couldn’t find that dish at your current cart’s restaurant within those limits. Your cart is unchanged.'
+                    : 'I couldn’t find that dish in your city within the requested price and your saved preferences. Your cart is empty.')
                 } else {
-                  const edit = await execute('add_to_cart', { dish_id: match.id, constraints: quick })
+                  const edit = await execute('add_to_cart', { dish_id: match.id, constraints })
                   if (changed) {
-                    const allergy = quick.exclude_allergens.length
+                    const allergy = quick?.exclude_allergens.length
                       ? ` The menu does not list ${quick.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
                       : ''
-                    const diet = quick.diet === 'veg' ? ' Vegetarian.' : quick.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
-                    text(`I added ${match.name} from ${match.restaurant} to your cart. It costs ${rupees(match.pricePaise)} (under your ${rupees(quick.max_total * 100)} limit), with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
+                    const diet = quick?.diet === 'veg' ? ' Vegetarian.' : quick?.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
+                    text(`I added ${match.name} from ${match.restaurant} to your cart. It costs ${rupees(match.pricePaise)} per item (under your ${rupees(constraints.max_total * 100)} limit), with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
                   } else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
                 }
               }
@@ -245,7 +256,7 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
               else if (!budget.approval) text(String(edit.error ?? 'That quantity could not be updated.'))
             }
           } else if (!planner) {
-            text('Free-form chat needs a model configured on the server. You can still try the suggested spicy meal request.')
+            text('Free-form chat needs a model configured on the server. You can still use the meal examples or ask to add a dish by name with a price limit.')
           } else {
             const { tools } = await client.listTools()
             const deadline = AbortSignal.timeout(25000)

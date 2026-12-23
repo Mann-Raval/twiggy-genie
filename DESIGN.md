@@ -6,7 +6,9 @@ Motion references are [21st.dev Container Scroll Animation](https://preview.21st
 
 The account dialog uses a green photo panel and a focused form, inspired by [21st.dev Split Login](https://21st.dev/%40mohammadshehadeh/components/login-03). The light and dark themes follow the device preference until the user makes a choice. Checkout feeds an itemized simulated receipt from a green thermal printer, inspired by the supplied component. The paper can be detached with the pull handle or keyboard-accessible button and the animation can be replayed. These controls do not change the saved order. Reduced motion removes the effects, and the browser print layout contains only the receipt.
 
-The built-in ImageGen tool produced the editorial artwork saved as `src/assets/masala-dosa.webp`. It illustrates the welcome screen without making a claim about a specific restaurant's food or ingredients.
+The built-in ImageGen tool produced `src/assets/masala-dosa.webp` for the first version of the welcome screen. It is retained as the original artwork.
+
+The current welcome and account screens use `src/assets/twiggy-platter.webp`, an original ImageGen cutout of a mixed Indian platter with vegetable biryani, dal makhani, idli, chutney, and gulab jamun. The illustration represents the range of dishes and does not show a specific menu item. Three sample orders now use separate names, prices, ETAs, and receipts. The browser tab uses our plum bowl-and-sparkle favicon in `public/twiggy.svg`.
 
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
 

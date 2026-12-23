@@ -33,9 +33,9 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .live-login p { margin: 10px 0 20px; }
 .live-thread { white-space: pre-wrap; overflow-wrap: anywhere; }
 .live-thread [role=status]:empty { display: none; }
-.live-chat-heading { display: flex; gap: 10px; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+.live-chat-heading { display: flex; gap: 7px 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
 .live-chat-heading h1 { font-size: clamp(1.25rem, 3vw, 1.75rem); padding: 8px 0; }
-.live-chat-heading .text-button { font-size: .84rem; padding-inline: 4px; text-underline-offset: 3px; }
+.live-chat-heading .meal-examples { margin-top: 0; }
 .cart-count { margin-left: auto; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 99px; background: var(--soft, #f6e9d9); color: var(--muted); white-space: nowrap; }
 .layout { max-width: 1200px; margin: 0 auto; padding: 32px 28px; display: grid; grid-template-columns: minmax(0, 1fr) 344px; align-items: start; gap: 32px; }
 .conversation { min-width: 0; min-height: calc(100dvh - 142px); display: flex; flex-direction: column; }
@@ -135,6 +135,9 @@ dialog::backdrop { background: #301b3055; }
 .welcome-feature h1 em { display: block; color: #a02c24; font-weight: 550; }
 .welcome-feature p { margin: 14px 0 21px; }
 .welcome-feature .suggestion { padding: 10px 10px 10px 14px; background: #fffaf0; font-size: .9rem; }
+.meal-examples { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+.meal-examples button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); font-weight: 650; font-size: .82rem; }
+.meal-examples button:not(:disabled):hover { background: var(--soft, #f6e9d9); }
 .suggestion span { border-radius: 50%; background: var(--saffron); display: grid; place-items: center; width: 34px; height: 34px; flex-shrink: 0; }
 .guide-link { width: fit-content; display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; font-size: .86rem; text-underline-offset: 4px; }
 .plate-scene { perspective: 820px; min-width: 0; }

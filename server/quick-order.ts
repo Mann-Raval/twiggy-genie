@@ -42,3 +42,11 @@ export function requestedQuantity(message: string) {
   const named = ['one', 'two', 'three', 'four', 'five'].indexOf(match[1].toLowerCase()) + 1
   return named || Number(match[1])
 }
+
+export function parseNamedAdd(message: string) {
+  const match = /^(?:please )?add (?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}) under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
+  if (!match) return null
+  const max_total = Number(match[2])
+  if (max_total <= 0 || max_total > 100000) return null
+  return { query: match[1].trim().toLowerCase(), constraints: { max_total, strict_budget: true as const } }
+}

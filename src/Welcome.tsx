@@ -1,14 +1,18 @@
 import { ArrowDown, ArrowUpRight, Clock, Leaf, Wallet } from 'lucide-react'
-import plateImage from './assets/masala-dosa.webp'
+import plateImage from './assets/twiggy-platter.webp'
+import { demoMeals, samplePrompt } from './demo-meals'
 
-export const samplePrompt = 'Order something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
-
-export function Welcome({ onTry, disabled, showGuide }: { onTry: () => void; disabled?: boolean; showGuide?: boolean }) {
+export function Welcome({ onTry, disabled, showGuide }: { onTry: (prompt: string) => void; disabled?: boolean; showGuide?: boolean }) {
   return <section className="welcome welcome-feature">
     <div className="welcome-copy">
       <h1>What sounds <em>good?</em></h1>
-      <p>Tell Genie what you’re craving.</p>
-      <button className="suggestion" disabled={disabled} onClick={onTry}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
+      <p>From a comforting lunch to something sweet, tell Genie what you’re craving.</p>
+      <button className="suggestion" disabled={disabled} onClick={() => onTry(samplePrompt)}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
+      <div className="meal-examples" aria-label="More meal examples">
+        {demoMeals.slice(1).map(meal => <button type="button" key={meal.id} disabled={disabled} onClick={() => onTry(meal.prompt)}>
+          {meal.label}<ArrowUpRight size={14} aria-hidden="true" />
+        </button>)}
+      </div>
       {showGuide && <a className="guide-link" href="#ordering-guide">How ordering works <ArrowDown size={15} /></a>}
     </div>
     <div className="plate-scene" aria-hidden="true">
