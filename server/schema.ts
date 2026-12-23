@@ -110,7 +110,7 @@ export type PendingVariant = {
   options: { variant: string; dishId: string; name: string; pricePaise: number }[]
 }
 
-export type PendingTurn = PendingApproval | PendingVariant
+export type PendingTurn = PendingApproval | PendingVariant | { kind: 'cart_review'; expiresAt: string }
 
 export const conversations = pgTable('genie_conversations', {
   userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),

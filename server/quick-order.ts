@@ -82,6 +82,7 @@ export function parseMilderSwap(message: string) {
 
 export function parseNamedAdd(message: string) {
   const normalized = message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')
+    .replace(/,? and update (?:(?:my|the) )?cart[.!]?$/i, '')
     .replace(/^(?:please )?make (?:it )?(\d{1,2}) (?=\p{L})/iu, 'order $1 ')
   const match = /^(?:please )?(add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(normalized)
   if (!match) return null

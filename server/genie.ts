@@ -55,7 +55,10 @@ function failureMessage(error: unknown, signal: AbortSignal) {
   return 'Genie could not finish this reply. Check your cart before trying again.'
 }
 const rupees = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100)
-const publicApproval = (pending: PendingTurn | null): ChatApproval | null => pending && pending.kind !== 'variant' ? ({
+function isApproval(pending: PendingTurn | null): pending is PendingApproval {
+  return pending !== null && (pending.kind === 'checkout' || pending.kind === 'budget' || pending.kind === 'second')
+}
+const publicApproval = (pending: PendingTurn | null): ChatApproval | null => isApproval(pending) ? ({
   id: pending.id, kind: pending.kind, totalPaise: pending.totalPaise, expiresAt: pending.expiresAt, quote: pending.quote,
 }) : null
 const variantQuestion = (choice: PendingVariant) => `Which size or menu version would you like? ${choice.options.map(option =>
@@ -95,8 +98,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       let acceptedMessages: ChatMessage[] | undefined
       try {
         let { messages, pending } = await state(userId)
-        const previous = pending?.kind === 'variant' ? null : pending
+        const previous = isApproval(pending) ? pending : null
         const choice = pending?.kind === 'variant' ? pending : null
+        const review = pending?.kind === 'cart_review'
         const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id : affirm.test(input.text))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
         messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
@@ -171,8 +175,13 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           }
         } else if (input.type === 'message' && affirm.test(input.text)) {
           if (choice) { pending = choice; text(variantQuestion(choice)) }
+          else if (review) {
+            const cart = await readCart()
+            if (!cart.lines.length) text('Your cart is empty.')
+            else pending = await showPreview(cart)
+          }
           else text('There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
-        } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(input.text) && (previous || choice)) {
+        } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(input.text) && (previous || choice || review)) {
           text('Okay. Your cart is unchanged.')
         } else {
           const cart = await readCart()
@@ -277,7 +286,10 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const reorder = Boolean(usualIntent[1])
             const usual = await commerce.usualDish(userId)
             if (!usual) text('You don’t have a delivered order yet. What would you like to try?')
-            else if (reorder && cart.lines.length) text('Your cart already has items. Would you like to review it before reordering?')
+            else if (reorder && cart.lines.length) {
+              pending = { kind: 'cart_review', expiresAt: new Date(clock().getTime() + 300000).toISOString() }
+              text('Your cart already has items. Would you like to review what’s in it?')
+            }
             else {
               const menu = await execute('get_menu', { restaurant_id: usual.restaurantId })
               const dishes = menu.dishes as (MenuDish & { eligible: boolean; blockedBy?: keyof typeof menuBlockers })[] | undefined
@@ -324,14 +336,16 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 const count = named?.quantity ?? 1
                 const requestLimit = constraints.max_total === undefined ? Infinity
                   : Math.round(constraints.max_total * 100) - Number(Boolean(constraints.strict_budget))
-                const limit = Math.min(requestLimit, location?.budgetPaise ?? Infinity)
-                const candidates = venues
+                const savedBudget = location?.budgetPaise ?? Infinity
+                const limit = Math.min(requestLimit, savedBudget)
+                const existingTotal = cart.quote?.totalPaise ?? 0
+                const listings = venues
                   .filter(venue => !cart.quote?.restaurantId || venue.id === cart.quote.restaurantId)
                   .flatMap(venue => venue.matchingDishes
-                    .filter(dish => (!named || (matchesCatalogueName(menuDishName(dish.name), named.query) &&
-                      (!named.variant || named.variant === menuVariant(dish.name)))) &&
-                      (cart.quote?.totalPaise ?? 0) + dish.pricePaise * count <= limit)
+                    .filter(dish => !named || (matchesCatalogueName(menuDishName(dish.name), named.query) &&
+                      (!named.variant || named.variant === menuVariant(dish.name))))
                     .map(dish => ({ ...dish, restaurant: venue.name })))
+                const candidates = listings.filter(dish => existingTotal + dish.pricePaise * count <= limit)
                   .sort((a, b) => (count > 1 ? a.pricePaise - b.pricePaise : 0) ||
                     b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))
                 const match = candidates[0]
@@ -357,8 +371,13 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                     ? 'I found meals that fit your saved diet, allergen exclusions, budget and delivery limit, but none reach spice level 4/5. Try a milder request if your spice preference is flexible.'
                     : 'I couldn’t find a meal that fits your saved diet and allergen exclusions within that budget and delivery time. Try a different meal, budget or delivery window.')
                 } else if (!match) {
-                  text(cart.lines.length ? 'I couldn’t find that dish at your current cart’s restaurant within those limits. Your cart is unchanged.'
-                    : `I couldn’t find an orderable match for ${count > 1 ? `${count} × ` : ''}${named?.query}${named?.variant ? ` (${named.variant})` : ''} within your city, preferences and budget${constraints.max_total === undefined ? '' : `, under ${rupees(constraints.max_total * 100)} total`}${constraints.max_eta_minutes === undefined ? '' : ` and within ${constraints.max_eta_minutes} minutes`}. Your cart is empty.`)
+                  const lowestTotal = Math.min(...listings.map(dish => existingTotal + dish.pricePaise * count))
+                  if (listings.length && lowestTotal > savedBudget && savedBudget <= requestLimit) {
+                    text(cartEditError({ proposedTotalPaise: lowestTotal, profileBudgetPaise: savedBudget }, 'Your cart is unchanged.'))
+                  } else {
+                    text(cart.lines.length ? 'I couldn’t find that dish at your current cart’s restaurant within those limits. Your cart is unchanged.'
+                      : `I couldn’t find an orderable match for ${count > 1 ? `${count} × ` : ''}${named?.query}${named?.variant ? ` (${named.variant})` : ''} within your city, preferences and budget${constraints.max_total === undefined ? '' : `, under ${rupees(constraints.max_total * 100)} total`}${constraints.max_eta_minutes === undefined ? '' : ` and within ${constraints.max_eta_minutes} minutes`}. Your cart is empty.`)
+                  }
                 } else {
                   const edit = await execute('add_to_cart', { dish_id: match.id, quantity: count, constraints })
                   if (changed) {

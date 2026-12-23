@@ -29,6 +29,8 @@ Genie uses the deployed tool contract over Streamable HTTP. Cart controls invoke
 
 When a user explicitly asks for their usual, the commerce service looks at up to 30 of that user’s delivered orders. It ranks dishes by how often the user ordered them, using the latest order on ties. Genie checks the current menu and, when asked to reorder, uses MCP to add the last quantity and create a fresh checkout preview. The raw order history stays on the server, and only the requested suggestion enters the conversation.
 
+When the cart already contains items, agreeing to review it opens a preview of the current cart. Checkout requires a separate confirmation of that preview.
+
 Use the [frontend plan](DESIGN.md) for shared CSS tokens and component boundaries. Build the Phase 1A fixture and real UI against the same typed view models. Keep fixture data out of production builds.
 
 ## Identity and storage

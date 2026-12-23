@@ -297,3 +297,61 @@ test('Genie asks for a size before editing and handles quantity and spice withou
   assert.match(approval(twoDosas)?.quote?.lines[0].name ?? '', /Mysore Masala Dosa/)
   assertNoOrder(twoDosas)
 })
+
+test('Genie treats cart review and checkout as separate decisions and applies named adds through MCP', async t => {
+  const { host, identity, message, turn, approval, assertNoOrder, advance } = await startGenie(t, async () => {
+    assert.fail('These requests should not use the model')
+  })
+  const pune = { city: 'Pune', diet: 'veg', allergens: [] }
+  const user = await identity(600, pune)
+  const first = approval(await message('Add large lemon rice under 350', user))
+  assert(first)
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+  advance(40000)
+  const seeded = await fetch(host + '/cart/items', {
+    method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D0710' }),
+  })
+  assert.equal(seeded.status, 200)
+
+  const prior = approval(await message('review my cart', user))
+  assert(prior)
+  const offer = await message('order my usual', user)
+  assert(offer.some(event => event.type === 'delta' && event.text.includes('Would you like to review')))
+  assert.equal(approval(offer), undefined)
+  assertNoOrder(offer)
+  const snapshot = await (await fetch(host + '/chat', { headers: user })).json()
+  assert.equal(snapshot.approval, null)
+  const stale = await turn({ type: 'approve', approvalId: prior.id }, user)
+  assert(stale.some(event => event.type === 'error'))
+  assertNoOrder(stale)
+
+  const yesToReview = await message('yes', user)
+  assertNoOrder(yesToReview)
+  const newPreview = approval(yesToReview)
+  assert(newPreview?.quote)
+  assert.equal(newPreview.quote.lines[0].dishId, 'D0710')
+  assert.equal(newPreview.totalPaise, 34300)
+  assert.notEqual(newPreview.id, prior.id)
+
+  const denied = await message('add 2 lemon rice, and update cart', user)
+  assert(denied.some(event => event.type === 'delta' && event.text.includes('₹799.00') && event.text.includes('₹600.00')))
+  assert(denied.filter(event => event.type === 'cart').every(event => event.cart.version > 0 &&
+    event.cart.lines.length === 1 && event.cart.lines[0].dishId === 'D0710' && event.cart.lines[0].quantity === 1))
+  assert.equal(approval(denied), undefined)
+  assertNoOrder(denied)
+
+  const current = approval(await message('review my cart', user))
+  assert(current)
+  assert((await turn({ type: 'approve', approvalId: current.id }, user)).some(event => event.type === 'order'))
+
+  const higherBudget = await identity(1000, pune)
+  assert.equal((await fetch(host + '/cart/items', {
+    method: 'POST', headers: higherBudget, body: JSON.stringify({ dishId: 'D0710' }),
+  })).status, 200)
+  const added = await message('add 2 large lemon rice, and update cart', higherBudget)
+  const checkout = approval(added)
+  assert(checkout?.quote)
+  assert.equal(checkout.totalPaise, 79900)
+  assert.equal(checkout.quote.lines.find(line => line.dishId === 'D0709')?.quantity, 2)
+  assertNoOrder(added)
+})

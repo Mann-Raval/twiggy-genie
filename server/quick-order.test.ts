@@ -32,6 +32,8 @@ test('named dishes use a strict price limit and do not silently drop clauses', (
   assert.deepEqual(parseNamedAdd('make 2 mysore dosa'), {
     query: 'mysore dosa', quantity: 2, variant: undefined, setQuantity: true, constraints: {},
   })
+  assert.deepEqual(parseNamedAdd('add 2 lemon rice, and update cart'), parseNamedAdd('add 2 lemon rice'))
+  assert.equal(parseNamedAdd('add 2 lemon rice, and update cart and place it'), null)
   assert.equal(requestedTimeChange('change time for Quinoa Salad'), 'quinoa salad')
   assert.equal(deliveryTimeAnswer('within 60 minutes'), 60)
   assert.equal(deliveryTimeAnswer('yes'), null)
