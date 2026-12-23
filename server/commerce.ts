@@ -1,4 +1,4 @@
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNull, lte } from 'drizzle-orm'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
@@ -20,6 +20,7 @@ const dietOrder = ['jain', 'veg', 'eggetarian', 'nonveg']
 const paise = (value: number) => Math.round(value * 100)
 const emptyCart = (userId: string): Cart => ({ userId, version: 0, lines: [], constraints: {} })
 const emptyQuote: Quote = { restaurantId: null, lines: [], totalPaise: 0, etaMinutes: 0 }
+const deliverySeconds = 40
 
 export class CommerceError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: object) {
@@ -117,7 +118,7 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
 
   const presentOrder = (order: Order, now: Date) => {
     const schedule = [
-      ['PLACED', 0], ['ACCEPTED', 5], ['PREPARING', 12], ['OUT_FOR_DELIVERY', 24], ['DELIVERED', 40],
+      ['PLACED', 0], ['ACCEPTED', 5], ['PREPARING', 12], ['OUT_FOR_DELIVERY', 24], ['DELIVERED', deliverySeconds],
     ] as const
     const stopAt = order.cancelledAt ?? now
     const history = schedule.map(([status, seconds]) => ({
@@ -125,10 +126,26 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
     })).filter(event => event.at <= stopAt)
     if (order.cancelledAt) history.push({ status: 'CANCELLED', at: order.cancelledAt })
     return { orderId: order.id, ...order.snapshot, status: history.at(-1)?.status ?? 'PLACED', history,
-      simulatedDeliveryAt: new Date(order.placedAt.getTime() + 40000) }
+      simulatedDeliveryAt: new Date(order.placedAt.getTime() + deliverySeconds * 1000) }
   }
 
   return {
+    async usualDish(userId: string) {
+      const deliveredBy = new Date(clock().getTime() - deliverySeconds * 1000)
+      const history = await db.select({ snapshot: orders.snapshot }).from(orders)
+        .where(and(eq(orders.userId, userId), isNull(orders.cancelledAt), lte(orders.placedAt, deliveredBy)))
+        .orderBy(desc(orders.placedAt), desc(orders.id)).limit(30)
+      const picks = new Map<string, Quote['lines'][number] & { restaurantId: string; times: number }>()
+      for (const { snapshot } of history) {
+        if (!snapshot.restaurantId) continue
+        for (const line of snapshot.lines) {
+          const pick = picks.get(line.dishId)
+          if (pick) pick.times += 1
+          else picks.set(line.dishId, { ...line, restaurantId: snapshot.restaurantId, times: 1 })
+        }
+      }
+      return [...picks.values()].sort((a, b) => b.times - a.times)[0]
+    },
     async search(user: User, input: z.infer<typeof searchSchema>) {
       const catalogue = await db.select({ dish: dishes, restaurant: restaurants }).from(dishes)
         .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))

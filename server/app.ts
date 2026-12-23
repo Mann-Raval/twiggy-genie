@@ -119,7 +119,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     return res.json(serializeProfile(user))
   })
   const commerce = createCommerce(db, clock)
-  const genie = createGenie(db, planner, clock)
+  const genie = createGenie(db, commerce, planner, clock)
   app.all('/mcp', express.json({ limit: '16kb' }), async (req, res) => {
     res.set('Cache-Control', 'no-store')
     const rpcError = (status: number, message: string) =>

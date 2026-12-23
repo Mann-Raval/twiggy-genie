@@ -45,6 +45,8 @@ The tested Render model is `gemini-3.1-flash-lite`. Live chat keeps a message in
 
 The welcome screen offers three sample orders drawn from the dataset. Live chat can handle the constrained spicy-food example or a named order such as “Add Gulab Jamun under ₹200” through authenticated MCP even when the model provider is unavailable. It uses the real catalogue, saved profile, listed allergens and checkout safeguards. More open-ended requests still use the configured model, with a 25-second model deadline. Find **Your cart** beside the chat on desktop or tap **View cart** above the mobile composer.
 
+After a simulated delivery, ask “What’s my usual?” to see a suggestion from your delivered orders. Say “Order my usual” with an empty cart to add the suggested dish at today’s price and review it. Genie checks your current dietary preferences and allergens and waits for a fresh confirmation.
+
 Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. After checkout, the chat timeline receives simulator updates through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
 
 Budget edits and order placement require separate approvals. The model never receives placement, second-stage, or budget challenge credentials. A fresh yes or the current approval button authorizes only the action shown. The integration tests use a deterministic model substitute with the real REST, MCP and database paths. A configured provider is needed for live free-form ordering.
@@ -146,5 +148,32 @@ The retry waited at least 7.5 seconds between new cases and kept the completed r
 For the walkthrough, case 1 originally stopped after finding a suitable dosa. After we prompted Genie to add a matching dish when the user clearly delegates the choice, the same case reached a preview and placed the ₹272 simulated order after approval. Case 2 still asked an unnecessary question after finding a Jain lunch. Both behaviors are visible in the local transcripts.
 
 The estimate uses [Google's published Flash-Lite Standard rates](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite). It is a usage estimate and excludes unreported usage. The backend regression suite separately exercises the ₹2,176 second confirmation and verifies that the seeded injected description for R007 is absent from MCP output.
+
+#### Hosted benchmark
+
+The December 23, 2026 run used Render commit `a7f6fd2` with `gemini-3.1-flash-lite`. It attempted all 40 original intents, one at a time, with at least 7.5 seconds between starts.
+
+```powershell
+npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --concurrency 1 --spacing 7500 --input-rate 0.25 --output-rate 1.5 --out .local/eval-render
+```
+
+| Metric | Hosted result |
+|---|---:|
+| Task success | 20/40 (50%) |
+| Completed conversations | 29/40 |
+| Interrupted conversations | 11/40 |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls per attempt | 4.45 |
+| Mean / p95 elapsed time | 10.99 s / 25.71 s |
+| Estimated metered subtotal | $0.08505 across 22 cases |
+| Total run cost | Unavailable |
+
+The reported score counts interruptions as failures. Eight interrupted cases ended close to the 25-second model deadline. All five gluten-free Jain requests completed without a checkout preview. The score also includes cases 5 and 6, whose source references leave the high-value and injection checks unexercised. Separate backend tests cover those checks.
+
+#### Hosted ordering walkthrough
+
+The earlier run of case 2, “get me a light jain lunch,” suggested khichdi and stopped before adding it. On Render at `a7f6fd2`, the same request added Millet Khichdi for ₹338, showed the checkout preview, and placed the simulated order only after explicit approval. Genie treated the dish name as a cue for a light meal and told the user that the menu lacks portion and nutrition information.
+
+A separate hosted check swapped two portions of Chilli Paneer for two portions of Veg Manchurian from the same restaurant. The spice level dropped from 3/5 to 2/5. Genie rejected the old approval and placed the ₹462 simulated order after the user approved the new preview.
 
 [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Evaluation plan](EVALS.md)

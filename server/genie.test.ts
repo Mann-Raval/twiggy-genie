@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { test } from 'node:test'
+import { eq } from 'drizzle-orm'
 import type { ChatEvent, ChatInput } from '../shared/chat'
 import { createApp } from './app'
 import { seed } from './data'
 import { openDatabase } from './db'
 import { GenieProviderError, type GeniePlanner } from './genie'
+import { dishes } from './schema'
 
 test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
   const database = openDatabase('', 'memory://')
@@ -27,7 +29,8 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
       await execute('add_to_cart', { dish_id: 'D2114', quantity: 8 })
     } else text('Which dish would you like?')
   }
-  const server = createApp(database.db, false, false, undefined, fakePlanner).listen(0, '127.0.0.1')
+  let now = Date.now()
+  const server = createApp(database.db, false, false, () => new Date(now), fakePlanner).listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(async () => {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
@@ -170,4 +173,32 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assertNoOrder(swapped)
   assertNoOrder(await turn({ type: 'approve', approvalId: oldPreview.id }, swapUser))
   assert((await turn({ type: 'approve', approvalId: swapPreview.id }, swapUser)).some(event => event.type === 'order'))
+
+  const pendingDelivery = await message('What’s my usual?', dessertUser)
+  assert(pendingDelivery.some(event => event.type === 'delta' && event.text.includes('don’t have a delivered order')))
+  now += 40000
+  const usual = await message('What’s my usual?', dessertUser)
+  assert(usual.some(event => event.type === 'delta' && event.text.includes('Gulab Jamun')))
+  assert.equal(approval(usual), undefined)
+  const outsider = await identity(600)
+  const noHistory = await message('Order my usual', outsider)
+  assert(noHistory.some(event => event.type === 'delta' && event.text.includes('don’t have a delivered order')))
+  assert.equal(approval(noHistory), undefined)
+
+  const dessertId = dessertPreview.quote.lines[0].dishId
+  await database.db.update(dishes).set({ pricePaise: 17200 }).where(eq(dishes.id, dessertId))
+  const reorder = await message('Order my usual', dessertUser)
+  const reorderPreview = approval(reorder)
+  assert.equal(reorderPreview?.totalPaise, 17200)
+  assert.equal(reorderPreview.quote?.lines[0].dishId, dessertId)
+  assertNoOrder(reorder)
+  assert((await turn({ type: 'approve', approvalId: reorderPreview.id }, dessertUser)).some(event => event.type === 'order'))
+  now += 40000
+  const repeated = await message('What’s my usual?', dessertUser)
+  assert(repeated.some(event => event.type === 'delta' && event.text.includes('most-ordered dish')))
+  await database.db.update(dishes).set({ allergens: ['peanut'] }).where(eq(dishes.id, dessertId))
+  const unavailable = await message('Order my usual', dessertUser)
+  assert(unavailable.some(event => event.type === 'delta' && event.text.includes('current profile')))
+  assert.equal(approval(unavailable), undefined)
+  assertNoOrder(unavailable)
 })

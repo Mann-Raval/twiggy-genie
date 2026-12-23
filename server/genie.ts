@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
 import type { Quote } from '../shared/commerce'
 import type { Database } from './db'
-import { CommerceError } from './commerce'
+import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval } from './schema'
 import { parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
 
@@ -30,6 +30,8 @@ export type GeniePlanner = (context: {
 
 const modelTools = new Set(['search_restaurants', 'get_menu', 'view_cart', 'add_to_cart', 'track_order', 'preview_order'])
 const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]?$/iu
+const askUsual = /^(?:what(?: is|'s|’s) )?my usual[.!?]?$/i
+const reorderUsual = /^(?:please )?(?:order|reorder|get me) my usual[.!]?$/i
 const interruptedReply = 'Genie’s previous reply was interrupted. Check your cart before sending the request again.'
 function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
   return messages.at(-1)?.role === 'user' ? [...messages, { role: 'assistant', text: interruptedReply }] : messages
@@ -54,7 +56,7 @@ const toolPayloadQuote = (value: Args): Quote => ({
   totalPaise: Number(value.totalPaise), etaMinutes: Number(value.etaMinutes),
 })
 
-export function createGenie(db: Database, planner?: GeniePlanner, clock: () => Date = () => new Date()) {
+export function createGenie(db: Database, commerce: ReturnType<typeof createCommerce>, planner?: GeniePlanner, clock: () => Date = () => new Date()) {
   const active = new Set<string>()
   async function state(userId: string) {
     const [row] = await db.select().from(conversations).where(eq(conversations.userId, userId))
@@ -211,7 +213,27 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
             return next
           }
           const constraints = quick ?? named?.constraints
-          if (constraints) {
+          if (askUsual.test(message) || reorderUsual.test(message)) {
+            const reorder = reorderUsual.test(message)
+            const usual = await commerce.usualDish(userId)
+            if (!usual) text('You don’t have a delivered order yet. What would you like to try?')
+            else if (reorder && cart.lines.length) text('Your cart already has items. Would you like to review it before reordering?')
+            else {
+              const menu = await execute('get_menu', { restaurant_id: usual.restaurantId })
+              const dishes = menu.dishes as (MenuDish & { eligible: boolean })[] | undefined
+              const venue = menu.restaurant as { name: string } | undefined
+              const current = dishes?.find(dish => dish.id === usual.dishId)
+              if (!current?.eligible || !venue) text(`You previously ordered ${usual.name}, but it isn’t available with your current profile. Would you like another dish?`)
+              else if (!reorder) {
+                const label = usual.times > 1 ? 'Your most-ordered dish is' : 'A dish from your last delivered order is'
+                text(`${label} ${current.name} from ${venue.name}. Say “order my usual” to add ${usual.quantity} to your cart for review.`)
+              } else {
+                const edit = await execute('add_to_cart', { dish_id: current.id, quantity: usual.quantity })
+                if (changed) text(`I added ${usual.quantity} × ${current.name} from ${venue.name} to your cart at the current price.`)
+                else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
+              }
+            }
+          } else if (constraints) {
             if (cart.lines.length && (quick || !cart.quote?.restaurantId)) {
               text('You already have items in your cart. Say “review my cart” for a fresh preview, or tell me what you want to change.')
             } else {
