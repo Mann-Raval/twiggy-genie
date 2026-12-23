@@ -108,15 +108,22 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       const response = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: controller.signal,
       })
+      let finished = false
       await consumeStream(response, event => {
         if (event.type === 'delta') setStreaming(previous => previous + event.text)
         if (event.type === 'trace') setTrace(previous => [...previous, event])
         if (event.type === 'cart') setCart(event.cart)
         if (event.type === 'approval') setApproval(event.approval)
         if (event.type === 'order') setOrder(event.order)
-        if (event.type === 'error') setError(event.text)
-        if (event.type === 'complete') { setMessages(event.messages); setStreaming('') }
+        if (event.type === 'error') { finished = true; setError(event.text) }
+        if (event.type === 'complete') {
+          finished = true
+          setMessages(event.messages)
+          setStreaming('')
+          setError('')
+        }
       })
+      if (!finished) throw new Error('The chat stream closed before the reply finished.')
     } catch {
       if (!controller.signal.aborted) setError('Connection interrupted. Check the current cart before retrying.')
     } finally {

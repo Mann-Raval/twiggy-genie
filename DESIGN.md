@@ -4,7 +4,7 @@ The current welcome screen uses an original ImageGen dosa photograph, a translat
 
 Motion references are [21st.dev Container Scroll Animation](https://preview.21st.dev/%40manuarora700/components/container-scroll-animation) and [OriginKit Flare Carousel](https://www.originkit.dev/components/flare-carousel). The project uses its own CSS and React implementation.
 
-The account dialog uses a green photo panel and a focused form, inspired by [21st.dev Split Login](https://21st.dev/%40mohammadshehadeh/components/login-03). The light and dark themes follow the device preference until the user makes a choice. Checkout reveals an itemized simulated receipt with a short paper and stamp animation. The reduced-motion preference removes the transitions. The print layout contains only the receipt.
+The account dialog uses a green photo panel and a focused form, inspired by [21st.dev Split Login](https://21st.dev/%40mohammadshehadeh/components/login-03). The light and dark themes follow the device preference until the user makes a choice. Checkout feeds an itemized simulated receipt from a green thermal printer, inspired by the supplied component. The paper can be detached with the pull handle or keyboard-accessible button and the animation can be replayed. These controls do not change the saved order. Reduced motion removes the effects, and the browser print layout contains only the receipt.
 
 The built-in ImageGen tool produced the editorial artwork saved as `src/assets/masala-dosa.webp`. It illustrates the welcome screen without making a claim about a specific restaurant's food or ingredients.
 

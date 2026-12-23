@@ -5,7 +5,7 @@ import type { ChatEvent, ChatInput } from '../shared/chat'
 import { createApp } from './app'
 import { seed } from './data'
 import { openDatabase } from './db'
-import type { GeniePlanner } from './genie'
+import { GenieProviderError, type GeniePlanner } from './genie'
 
 test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
   const database = openDatabase('', 'memory://')
@@ -15,7 +15,9 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
     assert(!tools.some(tool => tool.name === 'place_order'))
     assert.deepEqual(await execute('place_order', {}), { code: 'TOOL_NOT_AVAILABLE' })
     const input = messages.at(-1)?.text
-    if (input === 'Find a spicy dosa') {
+    if (input === 'Rate limited') {
+      throw new GenieProviderError(429)
+    } else if (input === 'Find a spicy dosa') {
       await execute('search_restaurants', { max_total: 300, min_spice: 4, max_eta_minutes: 30 })
       await execute('add_to_cart', { dish_id: 'D2114', constraints: { max_total: 300, strict_budget: true } })
       text('I found a spicy dosa.')
@@ -54,6 +56,12 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   const assertNoOrder = (events: ChatEvent[]) => assert(!events.some(event => event.type === 'order'))
 
   assert.equal((await fetch(host + '/chat')).status, 401)
+  const failed = await message('Rate limited')
+  assert(failed.some(event => event.type === 'error' && event.text.includes('rate-limiting')))
+  assertNoOrder(failed)
+  const recovered = await (await fetch(host + '/chat', { headers })).json()
+  assert.equal(recovered.messages.at(-1)?.role, 'assistant')
+  assert.match(recovered.messages.at(-1)?.text ?? '', /rate-limiting/)
   const unclear = await message('Something nice')
   assert(unclear.some(event => event.type === 'delta' && event.text === 'Which dish would you like?'))
   assertNoOrder(await message('yes'))

@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUpRight, Clock, Leaf, Wallet } from 'lucide-react'
 import plateImage from './assets/masala-dosa.webp'
 
-export const samplePrompt = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
+export const samplePrompt = 'Order something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
 
 export function Welcome({ onTry, disabled, showGuide }: { onTry: () => void; disabled?: boolean; showGuide?: boolean }) {
   return <section className="welcome welcome-feature">

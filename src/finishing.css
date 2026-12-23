@@ -109,7 +109,58 @@
 }
 @keyframes dialog-rise { from { opacity: 0; transform: translateY(9px) scale(.985); } }
 
-.receipt-paper { position: relative; padding-bottom: 3px; }
+.slip:has(.receipt-printer) { padding: 0; border: 0; background: none; box-shadow: none; }
+.printer-body {
+  position: relative;
+  z-index: 1;
+  border: 1px solid #4b8266;
+  border-radius: 20px;
+  padding: 14px 14px 24px;
+  color: #e8f9ec;
+  background: linear-gradient(145deg, #356c53, #1e4938 62%, #153529);
+  box-shadow: inset 0 1px 1px #ffffff42, inset 0 -5px 8px #102e28, 0 12px 24px #132d2b35;
+}
+.printer-screen {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 12px;
+  border: 1px solid #50836b;
+  border-radius: 12px;
+  background: #0d241b;
+  box-shadow: inset 0 2px 7px #06150e;
+}
+.printer-screen p, .printer-controls > span { font-size: .78rem; color: #b8dccc; }
+.printer-screen strong { font-size: 1.42rem; font-variant-numeric: tabular-nums; }
+.printer-light { width: 8px; height: 8px; background: #8ff1b0; border-radius: 50%; box-shadow: 0 0 9px #a3ffad8c; }
+.printer-controls { display: flex; justify-content: space-between; gap: 6px; align-items: center; margin-top: 6px; }
+.printer-controls button { min-height: 44px; padding: 5px 10px; color: #fff6e6; background: transparent; border: 1px solid #83b198; border-radius: 9px; font-weight: 700; font-size: .84rem; }
+.printer-controls button:hover { background: #36634f; }
+.printer-controls button:focus-visible { outline-color: #fff6e6; }
+.printer-slot { position: absolute; inset: auto 20px 8px; height: 9px; background: #081b14; border-radius: 9px; box-shadow: inset 0 2px 3px #000, 0 1px 0 #bef5d84b; }
+.receipt-sheet { margin-inline: 13px; transform: translateY(var(--receipt-pull, 0px)); }
+.receipt-paper {
+  position: relative;
+  padding: 18px 15px 12px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  background: var(--paper);
+  box-shadow: 0 12px 18px #301b301a;
+}
+.receipt-grip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--muted);
+  font-size: .75rem;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.receipt-grip:active { cursor: grabbing; }
 .receipt-meta { display: flex; flex-wrap: wrap; gap: 3px 12px; color: var(--muted); margin-top: 12px; font-size: .76rem; }
 .receipt-meta time { flex-basis: 100%; }
 .receipt-items { list-style: none; padding: 0; margin: 17px 0 0; display: grid; gap: 10px; }
@@ -130,7 +181,7 @@
   min-height: 44px;
   font-size: .83rem;
 }
-.slip:has(.receipt-paper)::after {
+.receipt-paper::after {
   content: "";
   position: absolute;
   bottom: -6px;
@@ -142,13 +193,16 @@
   pointer-events: none;
 }
 .cart-dialog .slip { position: relative; }
+.cart-dialog .slip:has(.receipt-printer) { padding-top: 16px; }
 .cart-dialog .close { z-index: 2; }
 @media (prefers-reduced-motion: no-preference) {
-  .receipt-paper { animation: print-out .58s cubic-bezier(.2,.7,.3,1) both; }
-  .receipt-actions .stamp { animation: receipt-stamp .27s .4s cubic-bezier(.34,1.56,.64,1) both; }
+  .receipt-sheet { animation: printer-feed .96s steps(18, end) both; transition: transform .18s ease-out; }
+  .receipt-printer[data-detached="true"] .receipt-sheet { animation: none; transform: translateY(8px) rotate(-1.6deg); }
+  .receipt-actions .stamp { animation: receipt-stamp .27s .7s cubic-bezier(.34,1.56,.64,1) both; }
 }
-@keyframes print-out { from { clip-path: inset(0 0 100% 0); transform: translateY(-7px); } to { clip-path: inset(0); } }
+@keyframes printer-feed { from { clip-path: inset(0 -20px 100% -20px); } to { clip-path: inset(0 -20px -28px -20px); } }
 @keyframes receipt-stamp { from { opacity: 0; transform: scale(1.35); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .receipt-sheet { transform: none; } }
 
 @media (max-width: 620px) {
   .account-layout { grid-template-columns: 1fr; }
@@ -190,6 +244,11 @@
     box-shadow: none;
     border-color: var(--line);
   }
-  .receipt-paper, .receipt-actions .stamp { animation: none !important; }
-  .print-button, .slip:has(.receipt-paper)::after { display: none; }
+  .receipt-sheet, .receipt-printer[data-detached="true"] .receipt-sheet, .receipt-actions .stamp {
+    animation: none !important;
+    transform: none;
+    clip-path: none;
+  }
+  .receipt-paper { border-top: 1px solid var(--line); box-shadow: none; }
+  .print-button, .printer-body, .receipt-grip, .receipt-paper::after { display: none; }
 }

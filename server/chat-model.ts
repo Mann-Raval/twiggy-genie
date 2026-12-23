@@ -1,7 +1,7 @@
 import { createOpenAI } from '@ai-sdk/openai'
 import { createGoogleGenerativeAI } from '@ai-sdk/google'
 import { jsonSchema, stepCountIs, streamText, tool } from 'ai'
-import type { GeniePlanner } from './genie'
+import { GenieProviderError, type GeniePlanner } from './genie'
 
 const instructions = `You are Genie, Twiggy's food ordering assistant. Be concise and use rupees in user-facing text.
 Ask one focused question when a meaningful choice or reference is ambiguous. Use one question mark and no extra questions.
@@ -46,8 +46,9 @@ export function configuredPlanner(): GeniePlanner | undefined {
           const quotaWindow = /per.day|requestsperday|daily/i.test(quotaText) ? 'day'
             : /per.minute|requestsperminute/i.test(quotaText) ? 'minute' : undefined
           console.error('Genie provider stream failed', { name: error.name, statusCode, quotaWindow })
+          throw new GenieProviderError(statusCode)
         }
-        throw new Error('The model provider could not finish this reply.')
+        throw new GenieProviderError()
       }
     }
     const usage = await stream.totalUsage

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test'
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
-  await page.getByRole('button', { name: /Something spicy under/ }).click()
+  await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByRole('heading', { name: /Mysore Masala Dosa/ })).toBeVisible()
   await page.getByRole('button', { name: 'Make it two' }).click()
@@ -59,7 +59,11 @@ test('live chat renders streamed cart and sends the current approval ID', async 
       { type: 'trace', tool: 'add_to_cart', outcome: 'done', elapsedMs: 4 },
       { type: 'cart', cart },
       { type: 'approval', approval: { id, kind: 'checkout', totalPaise: 27200, quote, expiresAt: '2099-01-01T00:00:00.000Z' } },
-    ] : [{ type: 'order', order: { orderId: id, status: 'PLACED', totalPaise: 27200 } }]
+      { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text: 'Found a dosa.' }] },
+    ] : [
+      { type: 'order', order: { orderId: id, status: 'PLACED', totalPaise: 27200 } },
+      { type: 'complete', messages: [{ role: 'assistant', text: 'Order placed.' }] },
+    ]
     if (input.type === 'approve') expect(input.approvalId).toBe(id)
     return route.fulfill({ contentType: 'application/x-ndjson', body: events.map(event => JSON.stringify(event)).join('\n') + '\n' })
   })
@@ -116,11 +120,31 @@ test('theme persists and the account form can show its password', async ({ page 
 
 test('the printed receipt shows items and the total without the chat', async ({ page }, { project }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: /Something spicy under/ }).click()
+  await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await page.getByRole('button', { name: /Yes, place demo order/ }).click()
   if (project.name === 'phone') await page.getByRole('button', { name: /View receipt/ }).click()
   await expect(page.getByRole('heading', { name: 'Your receipt' })).toBeVisible()
+  const tear = page.getByRole('button', { name: 'Tear off' })
+  await tear.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('Paper detached', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Feed again' }).click()
+  await expect(tear).toBeVisible()
+  if (project.name === 'desktop') {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const grip = page.locator('.desktop-slip .receipt-grip')
+    await grip.scrollIntoViewIfNeeded()
+    const box = await grip.boundingBox()
+    expect(box).not.toBeNull()
+    const x = box!.x + box!.width / 2
+    const y = box!.y + box!.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x, y + 75, { steps: 6 })
+    await page.mouse.up()
+    await expect(page.getByText('Paper detached', { exact: true })).toBeVisible()
+  }
   await expect(page.getByRole('button', { name: 'Print receipt' })).toBeVisible()
   await page.emulateMedia({ media: 'print' })
   const receipt = page.locator('.desktop-slip')
@@ -128,5 +152,6 @@ test('the printed receipt shows items and the total without the chat', async ({ 
   await expect(receipt).toContainText('Mysore Masala Dosa')
   await expect(receipt.locator('.receipt-total')).toContainText('₹272')
   await expect(page.getByRole('button', { name: 'Print receipt' })).toHaveCount(0)
+  await expect(receipt.locator('.printer-body')).toBeHidden()
   await expect(page.locator('.conversation')).toBeHidden()
 })

@@ -9,6 +9,9 @@ import { CommerceError } from './commerce'
 import { conversations, type PendingApproval } from './schema'
 
 type Args = Record<string, unknown>
+export class GenieProviderError extends Error {
+  constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
+}
 export type GenieTool = { name: string; description?: string; inputSchema: Args }
 export type GeniePlanner = (context: {
   messages: ChatMessage[]
@@ -22,6 +25,20 @@ export type GeniePlanner = (context: {
 
 const modelTools = new Set(['search_restaurants', 'get_menu', 'view_cart', 'add_to_cart', 'track_order', 'preview_order'])
 const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]?$/iu
+const interruptedReply = 'Genie’s previous reply was interrupted. Check your cart before sending the request again.'
+function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
+  return messages.at(-1)?.role === 'user' ? [...messages, { role: 'assistant', text: interruptedReply }] : messages
+}
+
+function failureMessage(error: unknown, signal: AbortSignal) {
+  if (signal.aborted) return 'Genie ran out of time or the connection closed. Check your cart before trying again.'
+  if (error instanceof GenieProviderError) {
+    if (error.status === 429) return 'The AI provider is rate-limiting requests. Wait a minute, then check your cart and try again.'
+    if (error.status === 401 || error.status === 403) return 'The AI provider rejected the server’s credentials or access. Check the provider settings.'
+    if (error.status === 404) return 'The AI model is unavailable. Check the model name in the server settings.'
+  }
+  return 'Genie could not finish this reply. Check your cart before trying again.'
+}
 const rupees = (paise: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100)
 const publicApproval = (pending: PendingApproval | null): ChatApproval | null => pending && ({
   id: pending.id, kind: pending.kind, totalPaise: pending.totalPaise, expiresAt: pending.expiresAt, quote: pending.quote,
@@ -46,20 +63,25 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
   return {
     async snapshot(userId: string) {
       const current = await state(userId)
-      return { messages: current.messages, approval: publicApproval(current.pending), configured: Boolean(planner) }
+      return {
+        messages: active.has(userId) ? current.messages : withInterruptionNotice(current.messages),
+        approval: publicApproval(current.pending), configured: Boolean(planner),
+      }
     },
     async turn(userId: string, token: string, url: URL, input: ChatInput, emit: (event: ChatEvent) => void, signal: AbortSignal) {
       if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for the current reply.')
       active.add(userId)
       const client = new Client({ name: 'twiggy-web-genie', version: '0.4.0' })
+      let acceptedMessages: ChatMessage[] | undefined
       try {
         let { messages, pending } = await state(userId)
         const approved = pending && (input.type === 'approve' ? input.approvalId === pending.id : affirm.test(input.text))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
         const previous = pending
-        messages = [...messages, { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
+        messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
         pending = null
         await save(userId, messages, null)
+        acceptedMessages = messages
         emit({ type: 'approval', approval: null })
         await client.connect(new StreamableHTTPClientTransport(url, {
           requestInit: { headers: { Authorization: 'Bearer ' + token } },
@@ -197,6 +219,13 @@ export function createGenie(db: Database, planner?: GeniePlanner, clock: () => D
         messages = [...messages, { role: 'assistant' as const, text: reply }].slice(-32)
         await save(userId, messages, pending)
         emit({ type: 'approval', approval: publicApproval(pending) })
+        emit({ type: 'complete', messages })
+      } catch (error) {
+        if (!acceptedMessages) throw error
+        const explanation = failureMessage(error, signal)
+        const messages = [...acceptedMessages, { role: 'assistant' as const, text: explanation }].slice(-32)
+        await save(userId, messages, null)
+        emit({ type: 'error', text: explanation })
         emit({ type: 'complete', messages })
       } finally {
         active.delete(userId)

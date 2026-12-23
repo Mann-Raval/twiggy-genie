@@ -35,11 +35,13 @@ The Blueprint uses free instances for the hackathon. Render can take about a min
 
 Copy the server settings from `.env.example` into `.env`. Set `GENIE_MODEL` to an available tool-calling chat model and `GENIE_MODEL_API_KEY` to its key. Set `GENIE_MODEL_PROVIDER=google` for Gemini. An existing Google Gemini base URL also selects the native Gemini adapter. For another OpenAI-compatible provider, set its API base in `GENIE_MODEL_BASE_URL`. Restart the server, sign in, and select **Live chat**. The model key stays on the server.
 
+The tested Render model is `gemini-3.1-flash-lite`. Live chat keeps a message in conversation history when the provider times out or rejects a request. Retry only after checking the cart, since tools may have updated it before the reply stopped.
+
 Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. After checkout, the chat timeline receives simulator updates through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
 
 Budget edits and order placement require separate approvals. The model never receives placement, second-stage, or budget challenge credentials. A fresh yes or the current approval button authorizes only the action shown. The integration tests use a deterministic model substitute with the real REST, MCP and database paths. A configured provider is needed for live free-form ordering.
 
-Use the sun or moon button in the header to switch themes. After a simulated order is placed, the receipt shows its items, quantities and total. **Print receipt** opens the browser’s print view, where available you can also save it as PDF.
+Use the sun or moon button in the header to switch themes. After a simulated order is placed, the side panel feeds an itemized receipt from its printer. Pull the bottom handle or choose **Tear off**, then use **Feed again** to replay the effect. **Print receipt** opens the browser’s print view, where you can also save a PDF if your browser supports it.
 
 ## Evaluation identity
 
