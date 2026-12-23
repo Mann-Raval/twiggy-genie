@@ -80,7 +80,9 @@ const searchOutput = z.object({
   restaurants: z.array(restaurant.extend({ etaMinutes: z.number(), matchingDishes: z.array(dish) })),
   count: z.number().int(), nextOffset: z.number().int().nullable(),
 })
-const menuOutput = z.object({ restaurant, dishes: z.array(dish.extend({ eligible: z.boolean() })) })
+const menuOutput = z.object({
+  restaurant, dishes: z.array(dish.extend({ eligible: z.boolean(), blockedBy: z.enum(['closed', 'allergen', 'diet']).optional() })),
+})
 const previewOutput = quote.extend({
   confirmation_id: uuid, expires_at: z.string().datetime(), requires_second_approval: z.boolean(),
 })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
+import { deliveryTimeAnswer, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -16,10 +16,16 @@ test('quick ordering carries every constraint into both search and checkout', ()
 
 test('named dishes use a strict price limit and do not silently drop clauses', () => {
   assert.deepEqual(parseNamedAdd('Add Gulab Jamun under ₹200'), {
-    query: 'gulab jamun', constraints: { max_total: 200, strict_budget: true },
+    query: 'gulab jamun', quantity: 1, constraints: { max_total: 200, strict_budget: true },
   })
   assert.equal(parseNamedAdd('Add Gulab Jamun under ₹200, dairy free'), null)
-  assert.equal(parseNamedAdd('Add 2 Gulab Jamun under ₹200'), null)
+  assert.deepEqual(parseNamedAdd('order a 3 Quinoa Salad under 700 , which should come under 45 min'), {
+    query: 'quinoa salad', quantity: 3, constraints: { max_total: 700, strict_budget: true, max_eta_minutes: 44 },
+  })
+  assert.deepEqual(parseNamedAdd('order dum biryani'), { query: 'dum biryani', quantity: 1, constraints: {} })
+  assert.equal(requestedTimeChange('change time for Quinoa Salad'), 'quinoa salad')
+  assert.equal(deliveryTimeAnswer('within 60 minutes'), 60)
+  assert.equal(deliveryTimeAnswer('yes'), null)
 })
 
 test('light meal and milder swap parsers leave extra requests to the model', () => {

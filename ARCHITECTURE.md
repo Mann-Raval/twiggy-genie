@@ -12,6 +12,8 @@ The live chat endpoint streams newline-delimited JSON. The AI SDK exposes shoppi
 
 Genie can handle a fully parsed spicy meal request, an explicit request for a light Jain or vegetarian meal, a cart review, a quantity change, and a less-spicy swap without a model call. For light meals, Genie uses dish names such as idli, upma and khichdi as selection cues. For a swap, Genie checks the current restaurant’s menu and preserves the original quantity and cart restrictions. These actions use authenticated MCP and require separate checkout approval. Unrecognized wording goes to the model so the local parser never silently discards extra constraints.
 
+A new named order starts with its own quantity, total price limit and delivery limit. An explicit delivery-time follow-up about the same named search preserves the original quantity and price limit. The commerce service still enforces profile restrictions and active cart constraints. A menu item can report whether an allergen, dietary rule or restaurant closure blocks a reorder.
+
 REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps. The event endpoint reads that same simulator and pushes the current status on connect and whenever it changes.
 
 ```text

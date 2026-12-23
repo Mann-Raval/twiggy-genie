@@ -7,11 +7,16 @@ import type { Quote } from '../shared/commerce'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval } from './schema'
-import { parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity } from './quick-order'
+import { deliveryTimeAnswer, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
 
 type Args = Record<string, unknown>
 type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
 type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
+const menuBlockers = {
+  closed: 'the restaurant is closed',
+  allergen: 'the menu lists an allergen you exclude',
+  diet: 'it conflicts with your saved diet',
+}
 const lightMealNames = /\b(?:idli|upma|poha|khichdi|salad)\b/i
 export class GenieProviderError extends Error {
   constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
@@ -163,7 +168,16 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const cart = await readCart()
           const message = input.type === 'message' ? input.text : ''
           const quick = parseQuickOrder(message)
-          const named = parseNamedAdd(message)
+          const timeChange = requestedTimeChange(message)
+          const etaAnswer = deliveryTimeAnswer(message)
+          const earlierRequests = messages.slice(0, -1).filter(entry => entry.role === 'user').slice(-8)
+          const timeTarget = timeChange ?? (etaAnswer !== null
+            ? requestedTimeChange(earlierRequests.at(-1)?.text ?? '') : undefined)
+          const earlierOrder = timeTarget && earlierRequests.map(entry => parseNamedAdd(entry.text))
+            .reverse().find(order => order?.query === timeTarget)
+          const revised = earlierOrder && etaAnswer !== null
+            ? { ...earlierOrder, constraints: { ...earlierOrder.constraints, max_eta_minutes: etaAnswer } } : null
+          const namedRequest = revised ?? parseNamedAdd(message)
           const lightMeal = parseLightMealOrder(message)
           const milderSwap = parseMilderSwap(message)
           const quantity = requestedQuantity(message)
@@ -212,6 +226,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             dispatch = next.catch(() => {})
             return next
           }
+          const dishName = timeChange ?? namedRequest?.query
+          const location = !quick && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName) : undefined
+          const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
           if (usualIntent) {
             const reorder = Boolean(usualIntent[1])
@@ -220,10 +237,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             else if (reorder && cart.lines.length) text('Your cart already has items. Would you like to review it before reordering?')
             else {
               const menu = await execute('get_menu', { restaurant_id: usual.restaurantId })
-              const dishes = menu.dishes as (MenuDish & { eligible: boolean })[] | undefined
+              const dishes = menu.dishes as (MenuDish & { eligible: boolean; blockedBy?: keyof typeof menuBlockers })[] | undefined
               const venue = menu.restaurant as { name: string } | undefined
               const current = dishes?.find(dish => dish.id === usual.dishId)
-              if (!current?.eligible || !venue) text(`You previously ordered ${usual.name}, but it isn’t available with your current profile. Would you like another dish?`)
+              if (!current?.eligible || !venue) {
+                const reason = current?.blockedBy ? menuBlockers[current.blockedBy]
+                  : menu.code === 'RESTAURANT_NOT_FOUND' ? 'that restaurant is outside your current delivery city'
+                  : 'I couldn’t verify its menu availability'
+                text(`I couldn’t reorder ${usual.name} because ${reason}. Your cart is unchanged.`)
+              }
               else if (!reorder) {
                 const label = usual.times > 1 ? 'Your most-ordered dish is' : 'A dish from your last delivered order is'
                 text(`${label} ${current.name} from ${venue.name}. Say “order my usual” to add ${usual.quantity} to your cart for review.`)
@@ -233,8 +255,13 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
               }
             }
+          } else if (location && !location.listed) {
+            text(`I couldn’t find ${dishName} listed in ${location.city}. Try another dish available in your city.`)
+          } else if (timeChange) {
+            if (earlierOrder) text(`What maximum delivery time should I use for ${timeChange}?`)
+            else text(`What quantity, budget and delivery time should I use to search for ${timeChange}?`)
           } else if (constraints) {
-            if (cart.lines.length && (quick || !cart.quote?.restaurantId)) {
+            if (cart.lines.length && (quick || revised || !cart.quote?.restaurantId)) {
               text('You already have items in your cart. Say “review my cart” for a fresh preview, or tell me what you want to change.')
             } else {
               const search = await execute('search_restaurants', {
@@ -243,12 +270,17 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               const venues = search.restaurants as SearchVenue[] | undefined
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
               else {
+                const count = named?.quantity ?? 1
+                const limit = constraints.max_total === undefined ? Infinity
+                  : Math.round(constraints.max_total * 100) - Number(Boolean(constraints.strict_budget))
                 const match = venues
                   .filter(venue => !cart.quote?.restaurantId || venue.id === cart.quote.restaurantId)
                   .flatMap(venue => venue.matchingDishes
-                    .filter(dish => !named || dish.name.toLowerCase().includes(named.query))
+                    .filter(dish => (!named || dish.name.toLowerCase().includes(named.query)) &&
+                      (cart.quote?.totalPaise ?? 0) + dish.pricePaise * count <= limit)
                     .map(dish => ({ ...dish, restaurant: venue.name })))
-                  .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
+                  .sort((a, b) => (count > 1 ? a.pricePaise - b.pricePaise : 0) ||
+                    b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
                 if (!match && quick) {
                   const milder = await execute('search_restaurants', { ...quick, limit: 1 })
                   const hasMilder = Array.isArray(milder.restaurants) && milder.restaurants.length > 0
@@ -257,15 +289,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                     : 'I couldn’t find a meal that fits your saved diet and allergen exclusions within that budget and delivery time. Try a different meal, budget or delivery window.')
                 } else if (!match) {
                   text(cart.lines.length ? 'I couldn’t find that dish at your current cart’s restaurant within those limits. Your cart is unchanged.'
-                    : 'I couldn’t find that dish in your city within the requested price and your saved preferences. Your cart is empty.')
+                    : `I couldn’t find an orderable match for ${count > 1 ? `${count} × ` : ''}${named?.query} in your city with your saved preferences${constraints.max_total === undefined ? '' : `, under ${rupees(constraints.max_total * 100)} total`}${constraints.max_eta_minutes === undefined ? '' : ` and within ${constraints.max_eta_minutes} minutes`}. Your cart is empty.`)
                 } else {
-                  const edit = await execute('add_to_cart', { dish_id: match.id, constraints })
+                  const edit = await execute('add_to_cart', { dish_id: match.id, quantity: count, constraints })
                   if (changed) {
                     const allergy = quick?.exclude_allergens.length
                       ? ` The menu does not list ${quick.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
                       : ''
                     const diet = quick?.diet === 'veg' ? ' Vegetarian.' : quick?.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
-                    text(`I added ${match.name} from ${match.restaurant} to your cart. It costs ${rupees(match.pricePaise)} per item (under your ${rupees(constraints.max_total * 100)} limit), with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
+                    text(`I added ${count > 1 ? `${count} × ` : ''}${match.name} from ${match.restaurant} to your cart for ${rupees(match.pricePaise * count)}, with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
                   } else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
                 }
               }

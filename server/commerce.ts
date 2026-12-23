@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, lte } from 'drizzle-orm'
+import { and, desc, eq, ilike, inArray, isNull, lte } from 'drizzle-orm'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
@@ -50,10 +50,14 @@ function budgetExceeded(total: number, user: User, constraints: Constraints) {
   return constraints.strictBudget ? total >= max : total > max
 }
 
-function isEligible(dish: Dish, user: User, constraints: Constraints) {
+function dishRestriction(dish: Dish, user: User, constraints: Constraints) {
   const excluded = [...user.allergens, ...(constraints.excludeAllergens ?? [])]
-  return isDietAllowed(dish, user.diet) && (!constraints.diet || isDietAllowed(dish, constraints.diet)) &&
-    !dish.allergens.some(allergen => excluded.includes(allergen))
+  if (dish.allergens.some(allergen => excluded.includes(allergen))) return 'allergen' as const
+  if (!isDietAllowed(dish, user.diet) || (constraints.diet && !isDietAllowed(dish, constraints.diet))) return 'diet' as const
+}
+
+function isEligible(dish: Dish, user: User, constraints: Constraints) {
+  return !dishRestriction(dish, user, constraints)
 }
 
 function tighten(previous: Constraints, next: Constraints = {}): Constraints {
@@ -130,6 +134,13 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
   }
 
   return {
+    async namedDishLocation(userId: string, name: string) {
+      const [user] = await db.select({ city: users.city }).from(users).where(eq(users.id, userId))
+      if (!user) return
+      const locations = await db.selectDistinct({ city: restaurants.city }).from(dishes)
+        .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId)).where(ilike(dishes.name, `%${name}%`))
+      if (locations.length) return { city: user.city, listed: locations.some(location => location.city === user.city) }
+    },
     async usualDish(userId: string) {
       const deliveredBy = new Date(clock().getTime() - deliverySeconds * 1000)
       const history = await db.select({ snapshot: orders.snapshot }).from(orders)
@@ -180,10 +191,11 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       const menu = await db.select().from(dishes).where(eq(dishes.restaurantId, restaurantId)).orderBy(dishes.id)
       const entries = menu.map(dish => {
         const eta = etaMinutes(restaurant, dish, user)
-        const eligible = restaurant.isOpen && isEligible(dish, user, constraints ?? {}) && (
+        const blockedBy = !restaurant.isOpen ? 'closed' as const : dishRestriction(dish, user, constraints ?? {})
+        const eligible = !blockedBy && (
           !constraints || (eta <= (constraints.maxEta ?? Infinity) && !budgetExceeded(dish.pricePaise, user, constraints))
         )
-        return { ...dish, eligible, etaMinutes: eta }
+        return { ...dish, eligible, etaMinutes: eta, ...(blockedBy && { blockedBy }) }
       })
       return { restaurant, dishes: constraints ? entries.filter(dish => dish.eligible) : entries }
     },
