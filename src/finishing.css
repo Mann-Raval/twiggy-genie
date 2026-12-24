@@ -234,6 +234,10 @@
     background: #fff;
   }
   body:has(.desktop-slip .receipt-paper) :is(.topbar, .conversation, .ordering-guide, dialog) { display: none !important; }
+  body:has(.order-detail .receipt-paper) :is(.topbar, .orders-page > h1, .orders-list, .order-detail > .delivery-status) { display: none !important; }
+  body:has(.order-detail .receipt-paper) .orders-page { padding: 0; }
+  body:has(.order-detail .receipt-paper) .orders-grid { display: block; }
+  .order-detail .receipt-printer { max-width: 420px; margin: 0 auto; }
   dialog::backdrop { display: none; }
   body:has(.desktop-slip .receipt-paper) .layout { display: block; padding: 0; }
   .desktop-slip:has(.receipt-paper) {

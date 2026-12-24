@@ -64,7 +64,7 @@ export function Receipt({ totalPaise, status, lines, placedAt, orderId }: {
     </div>
     <div className="receipt-sheet" key={feed} ref={paper}>
     <div className="receipt-paper">
-    <div className="slip-header"><ReceiptText size={19} /><h2>{orderId ? 'Latest receipt' : 'Your receipt'}</h2></div>
+    <div className="slip-header"><ReceiptText size={19} /><h2>Your receipt</h2></div>
     <div className="receipt-meta">
       <p>Simulated order</p>
       {orderId && <p>Order <code>{orderId.slice(0, 8).toUpperCase()}</code></p>}

@@ -5,6 +5,7 @@ import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces'
 import { allergens, cities, diets } from '../shared/profile'
 import { LiveGenie } from './LiveGenie'
+import { Orders } from './Orders'
 import { OrderingGuide, Welcome } from './Welcome'
 import { demoMeals, type DemoMeal } from './demo-meals'
 import { Receipt } from './Receipt'
@@ -31,6 +32,7 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 
 function App() {
   const live = new URLSearchParams(window.location.search).get('live') === '1'
+  const viewingOrders = window.location.pathname.replace(/\/$/, '') === '/orders'
   const { theme, toggleTheme } = useTheme()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stage, setStage] = useState<Stage>('empty')
@@ -72,7 +74,7 @@ function App() {
     } else if (stage === 'preview' && /^yes[.!]?$/i.test(value)) {
       setStage('placed')
     } else {
-      setNotice(stage === 'empty' ? 'Try one of the meal examples, or open Live chat for your own request.' :
+      setNotice(stage === 'empty' ? 'Try one of the meal examples.' :
         'Use the actions below the order summary to continue the demo.')
     }
   }
@@ -96,14 +98,18 @@ function App() {
       <div className="top-content">
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
-        <a className="mode-link" href={live ? '/' : '/?live=1'}>{live ? 'Demo' : 'Live chat'}</a>
+        <nav className="mode-nav" aria-label="Main navigation">
+          <a className="mode-link" href={live && !viewingOrders ? '/' : '/?live=1'}>{live && !viewingOrders ? 'Demo' : 'Live chat'}</a>
+          {live && !viewingOrders && <a className="mode-link" href="/orders">Orders</a>}
+        </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
         </button>
         <button className="account-button" onClick={() => setAccountOpen(true)}><UserRound size={17} /><span>{profile ? 'Profile' : 'Sign in'}</span></button>
       </div>
     </header>
-    {live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
+    {viewingOrders ? <Orders key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} />
+      : live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Ordering demo">
         <p className="demo-label"><i /> Guided demo · Bengaluru</p>

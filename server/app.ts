@@ -154,6 +154,10 @@ export function createApp(db: Database, production = false, trustProxy = false, 
       lines: summary.lines, placedAt: summary.history[0]?.at,
     } })
   })
+  app.delete('/api/chat', chatLimit, async (req, res) => {
+    await genie.reset((await actor(req)).id)
+    res.status(204).end()
+  })
   app.post('/api/chat', chatLimit, async (req, res) => {
     const user = await actor(req)
     const input = chatInput.parse(req.body)
@@ -208,6 +212,11 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     const input = z.object({ confirmationId: uuid, secondConfirmationChallenge: uuid.optional() }).strict().parse(req.body)
     const result = await commerce.place(user.id, input.confirmationId, input.secondConfirmationChallenge)
     res.status('code' in result ? 409 : 201).json(result)
+  })
+  app.get('/api/orders', async (req, res) => {
+    const user = await actor(req)
+    const offset = z.coerce.number().int().min(0).max(100000).parse(req.query.offset ?? 0)
+    res.json(await commerce.orderHistory(user.id, offset))
   })
   app.get('/api/orders/:orderId', async (req, res) => {
     res.json(await commerce.track((await actor(req)).id, uuid.parse(req.params.orderId)))

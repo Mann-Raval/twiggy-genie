@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test'
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'open Live chat', exact: true })).toHaveAttribute('href', '/?live=1')
+  await expect(page.getByRole('link', { name: 'Live chat', exact: true })).toHaveAttribute('href', '/?live=1')
+  await expect(page.getByText('open Live chat', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByRole('heading', { name: /Mysore Masala Dosa/ })).toBeVisible()
@@ -93,10 +94,10 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   } else {
     await expect(page.getByRole('complementary', { name: 'Cart' })).toContainText('Masala dosa')
   }
-  await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
   await page.getByRole('button', { name: /Yes, place order/ }).click()
-  await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
-  await expect(page.locator('[aria-current="step"]')).toHaveText('Delivered')
+  await expect(page.getByRole('link', { name: 'View order' })).toHaveAttribute('href', '/orders?order=' + id)
+  await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Order my usual' }).click()
   const composer = page.getByRole('textbox', { name: 'Message Genie' })
   await expect(composer).toBeFocused()
@@ -129,9 +130,25 @@ test('the original spicy request fills the real cart and waits for checkout', as
   } else {
     await expect(page.getByRole('complementary', { name: 'Cart' })).toContainText('1 item')
   }
-  await expect(page.getByRole('heading', { name: 'Order status' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
   await page.getByRole('button', { name: /Yes, place order/ }).click()
-  await expect(page.getByRole('heading', { name: 'Order status' })).toBeVisible()
+  await page.getByRole('link', { name: 'Track order' }).click()
+  await expect(page.getByRole('heading', { name: 'Your orders' })).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Delivery progress' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your receipt' })).toBeVisible()
+  await page.getByRole('link', { name: 'Live chat', exact: true }).click()
+  await expect(page.getByText(/Order placed for/)).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Your receipt' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'New chat', exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: 'Start a new chat?' })
+  await expect(confirm).toBeVisible()
+  await confirm.getByRole('button', { name: 'Start new chat' }).click()
+  await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(/Order placed for/)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Orders', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: 'Order history' })).toContainText('Mysore Masala Dosa')
 })
 
 test('welcome artwork moves on scroll and respects reduced motion', async ({ page }, testInfo) => {

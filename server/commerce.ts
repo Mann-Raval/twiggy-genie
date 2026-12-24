@@ -135,6 +135,16 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
   }
 
   return {
+    async orderHistory(userId: string, offset: number) {
+      const limit = 20
+      const rows = await db.select().from(orders).where(eq(orders.userId, userId))
+        .orderBy(desc(orders.placedAt), desc(orders.id)).limit(limit + 1).offset(offset)
+      const now = clock()
+      return {
+        orders: rows.slice(0, limit).map(row => ({ ...presentOrder(row, now), placedAt: row.placedAt })),
+        nextOffset: rows.length > limit ? offset + limit : null,
+      }
+    },
     async namedDishLocation(userId: string, name: string) {
       const [user] = await db.select({ city: users.city, budgetPaise: users.budgetPaise }).from(users).where(eq(users.id, userId))
       if (!user) return

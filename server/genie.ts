@@ -84,6 +84,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
   }
 
   return {
+    async reset(userId: string) {
+      if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for the current reply before starting a new chat.')
+      active.add(userId)
+      try {
+        await save(userId, [], null)
+      } finally {
+        active.delete(userId)
+      }
+    },
     async snapshot(userId: string) {
       const current = await state(userId)
       return {

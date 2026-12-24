@@ -13,7 +13,7 @@ if (process.env.SEED_ON_START === '1' && await ensureCatalogue(database.db)) {
 }
 const app = createApp(database.db, production, process.env.TRUST_PROXY === '1')
 app.use(express.static(resolve('dist')))
-app.get(['/', '/profile'], (_req, res) => res.sendFile(resolve('dist/index.html')))
+app.get(['/', '/profile', '/orders'], (_req, res) => res.sendFile(resolve('dist/index.html')))
 const server = app.listen(Number(process.env.PORT || 3000), () => console.log('Twiggy API ready'))
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => { void database.close() }))

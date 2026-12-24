@@ -45,15 +45,15 @@ The tested Render model is `gemini-3.1-flash-lite`. Live chat keeps a message in
 
 The welcome screen offers three sample orders drawn from the dataset. Live chat can handle the constrained spicy-food example or a named order such as “Add Gulab Jamun under ₹200” through authenticated MCP even when the model provider is unavailable. It uses the real catalogue, saved profile, listed allergens and checkout safeguards. More open-ended requests still use the configured model, with a 25-second model deadline. Find **Your cart** beside the chat on desktop or tap **View cart** above the mobile composer.
 
-The guided demo plays through sample orders. Live Chat accepts your own wording and searches the seeded catalogue in your profile’s city. Signing back in to the same account restores the saved conversation and most recent simulated receipt.
+The guided demo plays through sample orders. Live Chat accepts your own wording and searches the seeded catalogue in your profile’s city. Signing back in restores the current conversation. Genie uses recent messages in that conversation for follow-ups. Choose **New chat** to clear the conversation and its pending approval while keeping the cart, profile and saved orders.
 
 After a simulated delivery, ask “What’s my usual?” to see a suggestion from your delivered orders. With an empty cart, type “Order my usual” or use the composer shortcut to fill in the request. After you send it, Genie checks your current dietary preferences and allergens, shows the current price, and waits for a fresh confirmation.
 
-Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. After checkout, the chat timeline receives simulator updates through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
+Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. Live Chat shows a compact tracking link for a just-placed order. **Orders** shows the full timeline and receipt for the selected order. Both views receive active-order status through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
 
 Budget edits and order placement require separate approvals. The model never receives placement, second-stage, or budget challenge credentials. A fresh yes or the current approval button authorizes only the action shown. The integration tests use a deterministic model substitute with the real REST, MCP and database paths. A configured provider is needed for live free-form ordering.
 
-Use the sun or moon button in the header to switch themes. After a simulated order is placed, the side panel feeds an itemized receipt from its printer. Pull the bottom handle or choose **Tear off**, then use **Feed again** to replay the effect. **Print receipt** opens the browser’s print view, where you can also save a PDF if your browser supports it.
+Use the sun or moon button in the header to switch themes. Open an order on **Orders** to see its itemized receipt. In the guided demo, the receipt appears in the order slip. Pull the bottom handle or choose **Tear off**, then use **Feed again** to replay the effect. **Print receipt** opens the browser’s print view, where you can also save a PDF if your browser supports it.
 
 ## Evaluation identity
 
@@ -112,6 +112,7 @@ Use a browser session or an evaluation bearer token. Run the seed before searchi
 | `GET /api/cart` | Read the cart, version, active constraints and priced quote or blocker. |
 | `POST /api/orders/preview` | Pass `{}` or an expectedVersion. Review the quote and its five-minute confirmationId. |
 | `POST /api/orders` | After approval, submit confirmationId. Totals above ₹2,000 return SECOND_CONFIRMATION_REQUIRED. After a separate approval, send the same ID and secondConfirmationChallenge. |
+| `GET /api/orders` | List the signed-in user’s orders. Use the returned nextOffset to load earlier orders. |
 | `GET /api/orders/:orderId` | Read order status and its simulated history. |
 | `POST /api/orders/:orderId/cancel` | Cancel through ACCEPTED. |
 

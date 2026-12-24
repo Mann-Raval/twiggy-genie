@@ -1,20 +1,13 @@
-import { ArrowUp, Check, Clock, ReceiptText, ShoppingBag, X } from 'lucide-react'
+import { ArrowUp, Clock, Plus, ShoppingBag, X } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import Markdown from 'react-markdown'
-import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
+import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
 import { Welcome } from './Welcome'
 import { demoMeals } from './demo-meals'
-import { formatRupees as money, Receipt } from './Receipt'
+import { formatRupees as money } from './Receipt'
+import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
-type Tracked = Extract<ChatEvent, { type: 'order' }>['order']
-const deliverySteps = [
-  ['PLACED', 'Placed'],
-  ['ACCEPTED', 'Accepted'],
-  ['PREPARING', 'Preparing'],
-  ['OUT_FOR_DELIVERY', 'On the way'],
-  ['DELIVERED', 'Delivered'],
-] as const
 
 const replyElements = ['p', 'strong', 'em', 'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr']
 
@@ -47,18 +40,22 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [cart, setCart] = useState<ChatCart | null>(null)
   const [approval, setApproval] = useState<ChatApproval | null>(null)
-  const [order, setOrder] = useState<Tracked | null>(null)
+  const [order, setOrder] = useState<ChatOrder | null>(null)
+  const [hasDelivered, setHasDelivered] = useState(false)
   const [trace, setTrace] = useState<ToolTrace[]>([])
   const [draft, setDraft] = useState('')
   const [streaming, setStreaming] = useState('')
   const [busy, setBusy] = useState(false)
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [error, setError] = useState('')
+  const [resetError, setResetError] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const sheet = useRef<HTMLDialogElement>(null)
+  const resetDialog = useRef<HTMLDialogElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
+  const tracked = useOrderTracking(order)
 
   function startDraft(prompt: string) {
     setDraft(prompt)
@@ -75,7 +72,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       setMessages(snapshot.messages)
       setApproval(snapshot.approval)
       setConfigured(snapshot.configured)
-      setOrder(snapshot.order ?? null)
+      setHasDelivered(snapshot.order?.status === 'DELIVERED')
     }).catch(() => { if (mounted) setError('Could not load live chat.') })
     const refreshCart = () => {
       if (active.current) return
@@ -90,23 +87,42 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     return () => { mounted = false; window.clearInterval(timer); currentRequest.current?.abort() }
   }, [signedIn])
 
-  const orderId = order?.orderId
-  const terminal = order?.status === 'DELIVERED' || order?.status === 'CANCELLED'
   useEffect(() => {
-    if (!orderId || terminal) return
-    const source = new EventSource('/api/orders/' + orderId + '/events')
-    source.addEventListener('order', (event: MessageEvent<string>) => {
-      const current: Tracked = JSON.parse(event.data)
-      setOrder(previous => previous?.orderId === current.orderId ? { ...previous, ...current } : previous)
-      if (current.status === 'DELIVERED' || current.status === 'CANCELLED') source.close()
-    })
-    return () => source.close()
-  }, [orderId, terminal])
+    if (tracked?.status === 'DELIVERED') setHasDelivered(true)
+  }, [tracked?.status])
 
   useEffect(() => {
     if (sheetOpen && !sheet.current?.open) sheet.current?.showModal()
     else if (!sheetOpen && sheet.current?.open) sheet.current.close()
   }, [sheetOpen])
+
+  async function startNewChat() {
+    if (active.current) return
+    active.current = true
+    setBusy(true)
+    setResetError('')
+    try {
+      const response = await fetch('/api/chat', { method: 'DELETE' })
+      if (!response.ok) {
+        const failure = await response.json().catch(() => null)
+        throw new Error(failure?.error ?? 'Couldn’t start a new chat. Try again.')
+      }
+      setMessages([])
+      setApproval(null)
+      setOrder(null)
+      setTrace([])
+      setDraft('')
+      setStreaming('')
+      setError('')
+      resetDialog.current?.close()
+      requestAnimationFrame(() => composer.current?.focus())
+    } catch (failure) {
+      setResetError(failure instanceof Error ? failure.message : 'Couldn’t start a new chat. Try again.')
+    } finally {
+      active.current = false
+      setBusy(false)
+    }
+  }
 
   async function submit(input: ChatInput) {
     if (active.current || configured === null) return
@@ -117,6 +133,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     setError('')
     setStreaming('')
     setApproval(null)
+    setOrder(null)
     setTrace([])
     setDraft('')
     setMessages(previous => [...previous, { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }])
@@ -149,9 +166,8 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     }
   }
 
-  const receipt = order && !cart?.lines.length ? order : null
   const cartCount = cart?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0
-  const slip = receipt ? <Receipt key={receipt.orderId} {...receipt} /> : <>
+  const slip = <>
     <div className="slip-header"><ShoppingBag size={19} /><h2>Your cart</h2><span className="cart-count" aria-live="polite">{cartCount} {cartCount === 1 ? 'item' : 'items'}</span></div>
     {cart?.quote?.lines.map(line => <div key={line.dishId} className="slip-line"><span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b></div>)}
     {!cart?.lines.length && <p className="slip-empty">{cart ? 'Your cart is empty. Ask Genie for a meal to get started.' : 'Loading your cart…'}</p>}
@@ -188,25 +204,21 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
             {approval.kind === 'budget' ? 'Update cart' : approval.kind === 'checkout' && approval.totalPaise > 200000 ? 'Continue to final confirmation' : 'Yes, place order'} · {money(approval.totalPaise)}
           </button>
         </section>}
-        {order && <section className="approval delivery-status">
-          <h2>Order status</h2>
-          <p role="status">{deliverySteps.find(([status]) => status === order.status)?.[1] ?? 'Cancelled'} · {money(order.totalPaise)}</p>
-          {order.status !== 'CANCELLED' && <ol className="delivery-steps" aria-label="Delivery progress">
-            {deliverySteps.map(([status, name], index) => {
-              const current = deliverySteps.findIndex(([step]) => step === order.status)
-              return <li key={status} aria-current={current === index ? 'step' : undefined} data-done={index <= current}>
-                <span aria-hidden="true">{index < current ? <Check size={13} /> : null}</span>{name}
-              </li>
-            })}
-          </ol>}
-        </section>}
+        {tracked && <div className="chat-order-link">
+          <span role="status">{orderStatusLabel(tracked.status)} · {money(tracked.totalPaise)}</span>
+          <a href={orderLink(tracked.orderId)}>{['DELIVERED', 'CANCELLED'].includes(tracked.status) ? 'View order' : 'Track order'}</a>
+        </div>}
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">
-        {order?.status === 'DELIVERED' && cart && !cartCount && <div className="meal-examples">
-          <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>
+        {(messages.length > 0 || (hasDelivered && cart && !cartCount)) && <div className="meal-examples chat-actions">
+          {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
+          {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {
+            setResetError('')
+            resetDialog.current?.showModal()
+          }}><Plus size={15} aria-hidden="true" /> New chat</button>}
         </div>}
-        <button className="mobile-cart" onClick={() => setSheetOpen(true)}>{receipt ? <ReceiptText size={17} /> : <ShoppingBag size={17} />} {receipt ? 'View receipt' : `View cart · ${cartCount} ${cartCount === 1 ? 'item' : 'items'}`} <strong>{money(receipt?.totalPaise ?? cart?.quote?.totalPaise ?? 0)}</strong></button>
+        <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
           <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={draft} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
@@ -214,9 +226,18 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         </form>
       </footer>
     </section>
-    <aside className="slip desktop-slip" aria-label={receipt ? 'Receipt' : 'Cart'}>{slip}</aside>
-    <dialog className="cart-dialog" ref={sheet} aria-label={receipt ? 'Your receipt' : 'Your cart'} onClose={() => setSheetOpen(false)}>
-      <button className="close" onClick={() => setSheetOpen(false)} aria-label={receipt ? 'Close receipt' : 'Close cart'}><X size={21} /></button><div className="slip">{slip}</div>
+    <aside className="slip desktop-slip" aria-label="Cart">{slip}</aside>
+    <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={() => setSheetOpen(false)}>
+      <button className="close" onClick={() => setSheetOpen(false)} aria-label="Close cart"><X size={21} /></button><div className="slip">{slip}</div>
+    </dialog>
+    <dialog className="reset-chat-dialog" ref={resetDialog} aria-labelledby="reset-chat-title" onCancel={event => { if (busy) event.preventDefault() }}>
+      <h2 id="reset-chat-title">Start a new chat?</h2>
+      <p>This clears this conversation and any pending chat approval. Your cart and orders are kept.</p>
+      {resetError && <p className="notice" role="alert">{resetError}</p>}
+      <div>
+        <button type="button" className="text-button" disabled={busy} onClick={() => resetDialog.current?.close()}>Keep chat</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => void startNewChat()}>Start new chat</button>
+      </div>
     </dialog>
   </main>
 }
