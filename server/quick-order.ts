@@ -124,10 +124,16 @@ export function parseMilderSwap(message: string) {
   return match?.[1].toLowerCase() ?? null
 }
 
+export function parseRestaurantRecommendation(message: string) {
+  const match = /^(?:please )?order from ([\p{L}][\p{L}0-9 &'()-]{1,79}),? (?:whatever they recommend|anything they recommend)[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
+  return match?.[1].trim()
+}
+
 export function parseNamedAdd(message: string) {
   let normalized = message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')
     .replace(/,? and update (?:(?:my|the) )?cart[.!]?$/i, '')
     .replace(/^(?:please )?make (?:it )?(\d{1,2}) (?=\p{L})/iu, 'order $1 ')
+    .replace(/^((?:please )?(?:add|order) \d{1,2} [\p{L}][\p{L}0-9 &()'-]{1,79}) for (?:the office|work)[.!]?$/iu, '$1')
   const servings = /^(?:(?:please )?(add|order) )?(?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}?) for (one|two|three|four|five|\d{1,2})(?: people)?[.!]?$/iu.exec(normalized)
   if (servings) normalized = `${servings[1] ?? 'order'} ${quantityValue(servings[3])} ${servings[2]}`
   else if (/^i (?:want|would like) /i.test(normalized)) normalized = normalized.replace(/^i (?:want|would like) /i, 'order ').replace(/,? please[.!]?$/i, '')
@@ -143,7 +149,7 @@ export function parseNamedAdd(message: string) {
   if (quantity < 1 || (amount !== undefined && (amount <= 0 || amount > 100000)) ||
       (eta !== undefined && (eta < 1 || eta > 300))) return null
   return {
-    query: menuDishName(name.replace(prefixVariant, '')),
+    query: menuDishName(name.replace(prefixVariant, '')).replace(/\b(biryani|dosa|thali|idli)s$/, '$1'),
     variant: menuVariant(name) ?? prefixVariant.exec(name)?.[1],
     setQuantity: match[1].toLowerCase() === 'order' && match[2] !== undefined,
     quantity,

@@ -10,7 +10,7 @@ import { conversations, type PendingApproval, type PendingTurn, type PendingVari
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
   parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
-  requestedQuantity, requestedTimeChange, requestedVariant,
+  parseRestaurantRecommendation, requestedQuantity, requestedTimeChange, requestedVariant,
 } from './quick-order'
 
 type Args = Record<string, unknown>
@@ -223,6 +223,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const cart = await readCart()
           const message = input.type === 'message' ? input.text : ''
           const cuisineAllergy = parseCuisineAllergy(message)
+          const restaurantRequest = parseRestaurantRecommendation(message)
           const quick = parseQuickOrder(message)
           const timeChange = requestedTimeChange(message)
           const etaAnswer = deliveryTimeAnswer(message)
@@ -289,7 +290,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             return next
           }
           const dishName = timeChange ?? namedRequest?.query
-          const location = !quick && !meal && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName, chatAllergens) : undefined
+          const location = !restaurantRequest && !quick && !meal && !usualIntent && dishName
+            ? await commerce.namedDishLocation(userId, dishName, chatAllergens) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
           const menuQuestion = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu)[.!?]?$/i.test(message)
@@ -305,6 +307,24 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               text(suggestions.length
                 ? `I found these options with no **${allergen}** listed that match your saved preferences. Cross-contact is unknown.\n\n${suggestions.map(({ dish, venue }) => `- **${dish.name}** at ${venue} · ${rupees(dish.pricePaise)}`).join('\n')}\n\nTell me which dish you’d like. Save ${allergen} in Profile to apply the exclusion across chats.`
                 : `I couldn’t find a ${cuisineAllergy.cuisine} dish that matches your saved preferences and excludes listed ${allergen}. Cross-contact is unknown. Save ${allergen} in Profile to apply the exclusion across chats.`)
+            }
+          } else if (restaurantRequest) {
+            const { diet, excludeAllergens, maxEta } = cart.constraints
+            const search = await execute('search_restaurants', {
+              query: restaurantRequest, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta, limit: 30,
+            })
+            const venue = (search.restaurants as SearchVenue[] | undefined)
+              ?.find(candidate => candidate.name.toLowerCase() === restaurantRequest.toLowerCase())
+            if (search.error) text(String(search.error))
+            else if (!venue) text(`I couldn’t find an available match for “${restaurantRequest}” in your city and within your preferences. What other restaurant or dish would you like?`)
+            else {
+              const choices = new Map<string, MenuDish>()
+              for (const dish of venue.matchingDishes) {
+                const baseName = menuDishName(dish.name)
+                if (!choices.has(baseName)) choices.set(baseName, dish)
+              }
+              const list = [...choices.values()].slice(0, 3)
+              text(`Here are options from **${venue.name}** that match your dietary preferences:\n\n${list.map(dish => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`).join('\n')}\n\nWhich dish would you like from this restaurant?`)
             }
           } else if (menuQuestion && cart.quote?.restaurantId) {
             const { diet, excludeAllergens, maxEta } = cart.constraints
@@ -363,7 +383,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               }
             }
           } else if (location && !location.listed) {
-            text(`I couldn’t find ${dishName} listed in ${location.city}. Try another dish available in your city.`)
+            const count = named?.quantity ?? 1
+            text(`I couldn’t find ${dishName} listed in ${location.city}. What other dish would you like${count > 1 ? ` for ${count} servings` : ''}?`)
           } else if (location?.blockedByAllergens && !timeChange) {
             text(`I couldn’t add ${dishName}. The matching listings in ${location.city} contain an allergen you exclude. Your cart is unchanged.`)
           } else if (timeChange) {

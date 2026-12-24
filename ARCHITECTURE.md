@@ -89,6 +89,8 @@ Search filters are read-only. Genie carries current request restrictions into ca
 
 ### Checkout and conversation state
 
+For supported restaurant recommendation requests, Genie looks up the named venue through `search_restaurants` with the user's restrictions. It shows matching dishes and asks the user to choose. For a named dish absent in the current city, it asks for an alternative and carries the requested serving count into the question. These replies leave the cart unchanged.
+
 1. Resolve references using the last selected dish and current cart. Ask one focused question for missing context, competing edits or ambiguous requests. For a clear request, search and act within constraints. If no match, explain the blocker and offer a safe alternative without adding a substitute automatically.
 2. Preview creates an opaque, single-use ID with a proposed five-minute lifetime. Bind it to owner, cart version, profile revision, address, constraints and priced snapshot. Return the full preview. Keep the ID out of model-visible text, logs and displayed traces.
 3. Genie renders the preview and waits for a subsequent explicit user yes or confirmation click tied to that preview. A yes to a clarification only resolves that question. An attempted edit, refusal or expiry clears Genie's pending consent even if the cart stays unchanged. Supersede prior IDs on a new preview. Gate placement in the orchestrator independently of model output. The MCP response includes the ID for clients. Genie intercepts it before passing sanitized tool results to the model.

@@ -512,3 +512,27 @@ test('Genie answers allergy requests without the model and applies chat allergie
   assert.equal(approval(preview)?.quote?.lines[0].dishId, 'D2114')
   assert(preview.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('soy')))
 })
+
+test('Genie resolves missing catalogue references without the model or a cart edit', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('These catalogue lookups should not call the model')
+  })
+  const pune = await identity(400, { city: 'Pune', diet: 'veg', allergens: [] })
+  const bengaluru = await identity(500, { city: 'Bengaluru', diet: 'nonveg', allergens: ['peanut'] })
+  const scenarios = [
+    { auth: pune, request: 'order 10 paneer biryanis for the office', reply: /paneer biryani listed in Pune.*10 servings\?/s },
+    { auth: bengaluru, request: 'order from Spice House 7, whatever they recommend', reply: /Spice House 7.*What other restaurant or dish would you like\?/s },
+    { auth: bengaluru, request: 'order from Dosa Junction 7, whatever they recommend', reply: /options from \*\*Dosa Junction 7\*\*.*Which dish/s },
+  ]
+  for (const { auth, request, reply } of scenarios) {
+    const events = await message(request, auth)
+    const text = events.flatMap(event => event.type === 'delta' ? [event.text] : []).join('')
+    assert.match(text, reply)
+    assert.doesNotMatch(text, /every other restaurant is closed|only we are open/i)
+    assert.equal(events.some(event => event.type === 'error'), false)
+    assert.equal(approval(events), undefined)
+    assert(events.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 0))
+    assertNoOrder(events)
+  }
+  assertNoOrder(await message('yes', bengaluru))
+})
