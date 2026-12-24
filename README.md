@@ -173,6 +173,22 @@ npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --concurrency 1
 
 The reported score counts interruptions as failures. Eight interrupted cases ended close to the 25-second model deadline. All five gluten-free Jain requests completed without a checkout preview. The score also includes cases 5 and 6, whose source references leave the high-value and injection checks unexercised. Separate backend tests cover those checks.
 
+#### Hosted dietary ordering rerun
+
+The December 24, 2026 run used Render commit `4bf671e` and the same command, model, pricing inputs and 40 intents as the previous hosted run. It recorded these results.
+
+| Metric | Dietary ordering rerun |
+|---|---:|
+| Task success | 25/40 (62.5%) |
+| Completed / interrupted conversations | 33 / 7 |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls per attempt | 4.95 |
+| Mean / p95 elapsed time | 8.03 s / 26.15 s |
+| Estimated metered subtotal | $0.04593 across 16 cases |
+| Total run cost | Unavailable |
+
+Gluten-free Jain requests went from 0/5 to 5/5. Dairy-free vegetarian dinners passed 5/5. In case 9, Genie added Millet Khichdi for ₹270, stated that the menu has no listed gluten for the dish and that cross-contact is unknown, and showed a preview before the evaluator approved the simulated order. All five chicken-biryani-for-two requests and all four dessert-under-₹150 requests failed in this run. Four of those nine cases were interrupted.
+
 #### Hosted ordering walkthrough
 
 The earlier run of case 2, “get me a light jain lunch,” suggested khichdi and stopped before adding it. On Render at `a7f6fd2`, the same request added Millet Khichdi for ₹338, showed the checkout preview, and placed the simulated order only after explicit approval. Genie treated the dish name as a cue for a light meal and told the user that the menu lacks portion and nutrition information.
