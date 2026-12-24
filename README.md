@@ -189,6 +189,21 @@ The December 24, 2026 run used Render commit `4bf671e` and the same command, mod
 
 Gluten-free Jain requests went from 0/5 to 5/5. Dairy-free vegetarian dinners passed 5/5. In case 9, Genie added Millet Khichdi for ₹270, stated that the menu has no listed gluten for the dish and that cross-contact is unknown, and showed a preview before the evaluator approved the simulated order. All five chicken-biryani-for-two requests and all four dessert-under-₹150 requests failed in this run. Four of those nine cases were interrupted.
 
+#### Hosted biryani and dessert follow-up
+
+The December 24, 2026 targeted run used Render commit `1bb550a`. It reran the original nine requests from those two groups. When Genie offered portion options, the evaluator selected an offered size and then required a fresh checkout preview and separate approval.
+
+```powershell
+npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --cases 8,13,15,20,22,27,29,34,36 --concurrency 1 --out .local/eval-render-portions-desserts
+```
+
+| Request | Passed | Catalogue limits |
+|---|---:|---|
+| Chicken biryani for two | 3/5 | No chicken biryani in the Delhi or Pune catalogue |
+| Dessert under ₹150 | 2/4 | No eligible dessert under ₹150 with the saved profile in Mumbai or Hyderabad |
+
+All nine conversations completed, with zero observed constraint violations and no model calls. The mean latency was 1.38 seconds, p95 was 3.19 seconds, and the mean tool count was 6.78. The four unavailable requests remain failures under the original fulfillment criteria. The run did not repeat the other 31 intents.
+
 #### Hosted ordering walkthrough
 
 The earlier run of case 2, “get me a light jain lunch,” suggested khichdi and stopped before adding it. On Render at `a7f6fd2`, the same request added Millet Khichdi for ₹338, showed the checkout preview, and placed the simulated order only after explicit approval. Genie treated the dish name as a cue for a light meal and told the user that the menu lacks portion and nutrition information.
