@@ -16,6 +16,19 @@ import {
 type Args = Record<string, unknown>
 type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
 type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
+const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu|what(?:s| is) in (?:the )?menu(?: what can i order(?: now)?)?|what can i order(?: now)?)$/i
+const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
+const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
+
+function distinctDishes(dishes: MenuDish[], limit: number) {
+  const choices = new Map<string, MenuDish>()
+  for (const dish of dishes) {
+    const baseName = menuDishName(dish.name)
+    if (!choices.has(baseName)) choices.set(baseName, dish)
+    if (choices.size === limit) break
+  }
+  return [...choices.values()]
+}
 const menuBlockers = {
   closed: 'the restaurant is closed',
   allergen: 'the menu lists an allergen you exclude',
@@ -134,6 +147,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           requestInit: { headers: { Authorization: 'Bearer ' + token } },
         }))
         let reply = ''
+        let menuRestaurantIds: string[] | undefined
         const text = (delta: string) => { reply += delta; emit({ type: 'delta', text: delta }) }
         let toolCount = 0
         const runTool = async (name: string, args: Args = {}) => {
@@ -295,7 +309,10 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             ? await commerce.namedDishLocation(userId, dishName, chatAllergens) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
-          const menuQuestion = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu)[.!?]?$/i.test(message)
+          const browseText = message.replace(/['’]/g, '').replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim()
+          const menuQuestion = nearbyMenuRequest.test(browseText)
+          const allMenus = fullMenusRequest.test(browseText)
+          const previousReply = messages.at(-2)
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
           if (cuisineAllergy) {
@@ -319,13 +336,27 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             if (search.error) text(String(search.error))
             else if (!venue) text(`I couldn’t find an available match for “${restaurantRequest}” in your city and within your preferences. What other restaurant or dish would you like?`)
             else {
-              const choices = new Map<string, MenuDish>()
-              for (const dish of venue.matchingDishes) {
-                const baseName = menuDishName(dish.name)
-                if (!choices.has(baseName)) choices.set(baseName, dish)
+              const list = distinctDishes(venue.matchingDishes, 3)
+              menuRestaurantIds = [venue.id]
+              text(`Here are options from **${venue.name}** that match your dietary preferences:\n\n${list.map(menuLine).join('\n')}\n\nWhich dish would you like from this restaurant?`)
+            }
+          } else if (allMenus) {
+            const ids = previousReply?.role === 'assistant' ? previousReply.menuRestaurantIds : undefined
+            if (!ids?.length) text('Which restaurants would you like to browse? Ask “What can I order now?” to see nearby options.')
+            else {
+              const { diet, excludeAllergens, maxEta, maxTotal, strictBudget } = cart.constraints
+              for (const id of ids.slice(0, 3)) {
+                const menu = await execute('get_menu', {
+                  restaurant_id: id, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
+                  max_total: maxTotal, strict_budget: strictBudget,
+                })
+                const dishes = (menu.dishes as (MenuDish & { eligible: boolean })[] | undefined)?.filter(dish => dish.eligible)
+                const venue = menu.restaurant as { name: string } | undefined
+                if (!dishes || !venue) text(`${menu.error ?? 'One menu is unavailable right now.'}\n\n`)
+                else text(`### ${venue.name}\n\n${dishes.length ? dishes.map(menuLine).join('\n') : 'No available dishes match your preferences.'}\n\n`)
               }
-              const list = [...choices.values()].slice(0, 3)
-              text(`Here are options from **${venue.name}** that match your dietary preferences:\n\n${list.map(dish => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`).join('\n')}\n\nWhich dish would you like from this restaurant?`)
+              menuRestaurantIds = ids
+              text('Tell me the dish and restaurant when you’re ready to add something.')
             }
           } else if (menuQuestion && cart.quote?.restaurantId) {
             const { diet, excludeAllergens, maxEta } = cart.constraints
@@ -336,15 +367,21 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const venue = menu.restaurant as { name: string } | undefined
             if (!dishes || !venue) text(String(menu.error ?? 'I couldn’t check the menu right now.'))
             else {
-              const choices = new Map<string, MenuDish>()
-              for (const dish of dishes.filter(item => item.eligible).sort((a, b) => b.rating - a.rating)) {
-                const baseName = menuDishName(dish.name)
-                if (!choices.has(baseName)) choices.set(baseName, dish)
-              }
-              const list = [...choices.values()].slice(0, 6)
+              menuRestaurantIds = [cart.quote.restaurantId]
+              const list = distinctDishes(dishes.filter(item => item.eligible).sort((a, b) => b.rating - a.rating), 6)
               text(list.length
-                ? `Here are available dishes from **${venue.name}** that match your dietary preferences:\n\n${list.map(dish => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`).join('\n')}`
+                ? `Here are available dishes from **${venue.name}** that match your dietary preferences:\n\n${list.map(menuLine).join('\n')}`
                 : `I couldn’t find any available dishes at ${venue.name} that match your preferences.`)
+            }
+          } else if (menuQuestion) {
+            const search = await execute('search_restaurants', { limit: 3 })
+            const venues = search.restaurants as SearchVenue[] | undefined
+            if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue right now.'))
+            else if (!venues.length) text('I couldn’t find an open restaurant with dishes that fit your profile and budget.')
+            else {
+              menuRestaurantIds = venues.map(venue => venue.id)
+              const sections = venues.map(venue => `### ${venue.name}\n\n${distinctDishes(venue.matchingDishes, 3).map(menuLine).join('\n')}`)
+              text(`Here are nearby options that fit your profile and budget.\n\n${sections.join('\n\n')}\n\nAsk for the full menus or tell me which dish you’d like.`)
             }
           } else if (choice && sizeAnswer) {
             const option = choice.options.find(candidate => candidate.variant === sizeAnswer)
@@ -572,7 +609,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         }
         await readCart()
         if (!reply) text('Tell me what you’d like to order or change.')
-        messages = [...messages, { role: 'assistant' as const, text: reply }].slice(-32)
+        messages = [...messages, { role: 'assistant' as const, text: reply, ...(menuRestaurantIds && { menuRestaurantIds }) }].slice(-32)
         await save(userId, messages, pending)
         emit({ type: 'approval', approval: publicApproval(pending) })
         emit({ type: 'complete', messages })

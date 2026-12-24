@@ -91,6 +91,8 @@ Search filters are read-only. Genie carries current request restrictions into ca
 
 Browser dictation writes to the editable chat composer. Only Send passes the text to the authenticated chat endpoint. Reply playback uses the rendered assistant text and runs on user request. The browser supplies both speech services. Cart, approval and order events use the same paths as typed chat. A saved pending portion question provides its public options on reload.
 
+Menu browsing uses `search_restaurants` and `get_menu` directly. A nearby list shows up to three restaurants and keeps their catalogue IDs with the reply. A full-menu follow-up reads those restaurants again with the current user restrictions. Both turns are read-only and can run without the model.
+
 For supported restaurant recommendation requests, Genie looks up the named venue through `search_restaurants` with the user's restrictions. It shows matching dishes and asks the user to choose. For a named dish absent in the current city, it asks for an alternative and carries the requested serving count into the question. These replies leave the cart unchanged.
 
 1. Resolve references using the last selected dish and current cart. Ask one focused question for missing context, competing edits or ambiguous requests. For a clear request, search and act within constraints. If no match, explain the blocker and offer a safe alternative without adding a substitute automatically.

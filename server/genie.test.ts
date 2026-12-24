@@ -516,6 +516,31 @@ test('Genie answers allergy requests without the model and applies chat allergie
   assert(preview.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('soy')))
 })
 
+test('Genie browses nearby restaurants and reuses their IDs for a full menu follow-up', async t => {
+  const { host, headers, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Menu browsing should not call the model')
+  })
+  const first = await message("what's in the menu what can I order now")
+  const complete = first.find(event => event.type === 'complete')
+  const ids = complete?.messages.at(-1)?.menuRestaurantIds
+  assert.equal(ids?.length, 3)
+  assert(first.some(event => event.type === 'trace' && event.tool === 'search_restaurants' && event.outcome === 'done'))
+  const snapshot = await (await fetch(host + '/chat', { headers })).json()
+  assert.deepEqual(snapshot.messages.at(-1).menuRestaurantIds, ids)
+
+  const followUp = await message('show me whole menu for each restaurant')
+  assert.equal(followUp.filter(event => event.type === 'trace' && event.tool === 'get_menu' && event.outcome === 'done').length, 3)
+  const menus = followUp.flatMap(event => event.type === 'delta' ? [event.text] : []).join('')
+  assert.equal((menus.match(/^### /gm) ?? []).length, 3)
+  assert.match(menus, /₹.* min/)
+  for (const response of [first, followUp]) {
+    assertNoOrder(response)
+    assert.equal(approval(response), undefined)
+    assert(response.some(event => event.type === 'complete'))
+    assert(response.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+  }
+})
+
 test('Genie resolves missing catalogue references without the model or a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('These catalogue lookups should not call the model')
