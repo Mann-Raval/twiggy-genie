@@ -55,6 +55,12 @@ Budget edits and order placement require separate approvals. The model never rec
 
 Use the sun or moon button in the header to switch themes. Open an order on **Orders** to see its itemized receipt. In the guided demo, the receipt appears in the order slip. Pull the bottom handle or choose **Tear off**, then use **Feed again** to replay the effect. **Print receipt** opens the browser’s print view, where you can also save a PDF if your browser supports it.
 
+### Voice ordering
+
+In **Live chat**, tap the microphone beside the composer and allow microphone access. Dictation uses Indian English. Say “Order lemon rice,” then stop or wait for recognition to finish. Review and edit the transcript before pressing **Send**. If Genie asks for a portion, tap a size or dictate your answer. Use **Listen to reply** to hear the latest completed reply. Review the current cart and approve it separately before ordering.
+
+Use a browser with speech recognition on HTTPS or localhost. Availability, accuracy, and available voices vary by browser and device. The browser may send microphone audio to its recognition service. Twiggy’s server receives the text you send. Typing works if the microphone is blocked or unavailable. The automated browser tests stub the speech APIs while checking the transcript, playback request, and checkout UI. [Browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) · [Browser speech playback](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis)
+
 ## Judge walkthrough
 
 Use a fresh Bengaluru account with a vegetarian diet, peanut exclusion and a ₹600 default budget.

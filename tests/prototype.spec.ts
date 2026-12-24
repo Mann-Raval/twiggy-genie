@@ -109,6 +109,80 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await expect(menu.locator('strong').last()).toHaveText('Idli sambar')
 })
 
+test('voice drafts need Send, portion choices need review, and completed replies can be read aloud', async ({ page }) => {
+  await page.addInitScript(() => {
+    const phrases = ['order lemon rice', 'yes']
+    class Recognition {
+      onstart?: () => void
+      onend?: () => void
+      onerror?: (event: { error: string }) => void
+      onresult?: (event: { results: { transcript: string }[][] }) => void
+      start() {
+        this.onstart?.()
+        if (!phrases.length) this.onerror?.({ error: 'not-allowed' })
+      }
+      stop() {
+        this.onresult?.({ results: [[{ transcript: phrases.shift()! }]] })
+        this.onend?.()
+      }
+      abort() { this.onend?.() }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition })
+    Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [] })
+    Object.defineProperty(window.speechSynthesis, 'speak', { value: (reply: SpeechSynthesisUtterance) => {
+      document.documentElement.dataset.spoken = reply.text
+    } })
+    Object.defineProperty(window.speechSynthesis, 'cancel', { value: () => {
+      delete document.documentElement.dataset.spoken
+    } })
+  })
+  const requests: unknown[] = []
+  const id = '61dbe123-62d6-441f-8339-abf20eaba535'
+  await page.route('**/api/profile', route => route.fulfill({ json: { city: 'Bengaluru', diet: 'veg', allergens: [], budget: 600 } }))
+  await page.route('**/api/cart', route => route.fulfill({ json: { version: 0, lines: [], quote: null, constraints: {} } }))
+  await page.route('**/api/chat', route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, messages: [], approval: null } })
+    const input = route.request().postDataJSON()
+    requests.push(input)
+    const text = input.text === 'large' ? 'Review your order for **₹228**.' : 'Which portion size would you like?'
+    const events = input.text === 'large'
+      ? [{ type: 'approval', approval: { id, kind: 'checkout', totalPaise: 22800, expiresAt: '2099-01-01T00:00:00.000Z' } }]
+      : [{ type: 'choice', kind: 'portion', options: ['regular', 'large'] }]
+    return route.fulfill({
+      contentType: 'application/x-ndjson',
+      body: [...events, { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text }] }]
+        .map(event => JSON.stringify(event)).join('\n') + '\n',
+    })
+  })
+  await page.goto('/?live=1')
+  const dictate = page.getByRole('button', { name: 'Dictate message' })
+  const composer = page.getByRole('textbox', { name: 'Message Genie' })
+  const send = page.getByRole('button', { name: 'Send message' })
+  await dictate.click()
+  await expect(send).toBeDisabled()
+  await page.getByRole('button', { name: 'Stop dictation' }).click()
+  await expect(composer).toHaveValue('order lemon rice')
+  expect(requests).toHaveLength(0)
+  await composer.fill('order lemon rice please')
+  await send.click()
+  await page.getByRole('button', { name: 'Large', exact: true }).click()
+  await expect(composer).toHaveValue('large')
+  expect(requests).toEqual([{ type: 'message', text: 'order lemon rice please' }])
+  await send.click()
+  await page.getByRole('button', { name: 'Listen to reply' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-spoken', 'Review your order for 228 rupees.')
+  await dictate.click()
+  await expect(page.locator('html')).not.toHaveAttribute('data-spoken', /.+/)
+  await page.getByRole('button', { name: 'Stop dictation' }).click()
+  await expect(composer).toHaveValue('yes')
+  await expect(page.getByRole('button', { name: /Yes, place order/ })).toBeVisible()
+  expect(requests).toHaveLength(2)
+  await dictate.click()
+  await expect(page.getByText('Microphone access was denied.', { exact: false })).toBeVisible()
+  await composer.fill('change to regular')
+  await expect(send).toBeEnabled()
+})
+
 test('the original spicy request fills the real cart and waits for checkout', async ({ page }, { project }) => {
   await page.goto('/?live=1')
   await page.getByRole('button', { name: 'Sign in to order' }).click()

@@ -1,18 +1,20 @@
-import { ArrowUp, Clock, Plus, ShoppingBag, X } from 'lucide-react'
-import { memo, useEffect, useRef, useState } from 'react'
+import { ArrowUp, Clock, Mic, Plus, ShoppingBag, Square, Volume2, X } from 'lucide-react'
+import { memo, useEffect, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
 import { Welcome } from './Welcome'
 import { demoMeals } from './demo-meals'
 import { formatRupees as money } from './Receipt'
 import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
+import { useDictation } from './useDictation'
+import { useReadAloud } from './useReadAloud'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 
 const replyElements = ['p', 'strong', 'em', 'ul', 'ol', 'li', 'code', 'pre', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'br', 'hr']
 
-const GenieReply = memo(function GenieReply({ text }: { text: string }) {
-  return <div className="match genie-reply">
+const GenieReply = memo(function GenieReply({ text, replyRef }: { text: string; replyRef?: Ref<HTMLDivElement> }) {
+  return <div className="match genie-reply" ref={replyRef}>
     <Markdown allowedElements={replyElements} skipHtml unwrapDisallowed>{text}</Markdown>
   </div>
 })
@@ -40,11 +42,13 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [cart, setCart] = useState<ChatCart | null>(null)
   const [approval, setApproval] = useState<ChatApproval | null>(null)
+  const [portionOptions, setPortionOptions] = useState<string[]>([])
   const [order, setOrder] = useState<ChatOrder | null>(null)
   const [hasDelivered, setHasDelivered] = useState(false)
   const [trace, setTrace] = useState<ToolTrace[]>([])
   const [draft, setDraft] = useState('')
   const [streaming, setStreaming] = useState('')
+  const [announcement, setAnnouncement] = useState('')
   const [busy, setBusy] = useState(false)
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [error, setError] = useState('')
@@ -53,11 +57,16 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const sheet = useRef<HTMLDialogElement>(null)
   const resetDialog = useRef<HTMLDialogElement>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
+  const lastReply = useRef<HTMLDivElement>(null)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
   const tracked = useOrderTracking(order)
+  const dictation = useDictation()
+  const readAloud = useReadAloud()
+  const recording = dictation.phase !== 'idle'
 
   function startDraft(prompt: string) {
+    dictation.cancel()
     setDraft(prompt)
     composer.current?.focus()
   }
@@ -71,6 +80,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       if (!mounted) return
       setMessages(snapshot.messages)
       setApproval(snapshot.approval)
+      setPortionOptions(snapshot.portionOptions ?? [])
       setConfigured(snapshot.configured)
       setHasDelivered(snapshot.order?.status === 'DELIVERED')
     }).catch(() => { if (mounted) setError('Could not load live chat.') })
@@ -98,6 +108,8 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
 
   async function startNewChat() {
     if (active.current) return
+    dictation.cancel()
+    readAloud.stop()
     active.current = true
     setBusy(true)
     setResetError('')
@@ -109,10 +121,12 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       }
       setMessages([])
       setApproval(null)
+      setPortionOptions([])
       setOrder(null)
       setTrace([])
       setDraft('')
       setStreaming('')
+      setAnnouncement('')
       setError('')
       resetDialog.current?.close()
       requestAnimationFrame(() => composer.current?.focus())
@@ -126,13 +140,17 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
 
   async function submit(input: ChatInput) {
     if (active.current || configured === null) return
+    dictation.cancel()
+    readAloud.stop()
     const controller = new AbortController()
     currentRequest.current = controller
     active.current = true
     setBusy(true)
     setError('')
     setStreaming('')
+    setAnnouncement('')
     setApproval(null)
+    setPortionOptions([])
     setOrder(null)
     setTrace([])
     setDraft('')
@@ -147,11 +165,14 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         if (event.type === 'trace') setTrace(previous => [...previous, event])
         if (event.type === 'cart') setCart(event.cart)
         if (event.type === 'approval') setApproval(event.approval)
+        if (event.type === 'choice') setPortionOptions(event.options)
         if (event.type === 'order') setOrder(event.order)
         if (event.type === 'error') { finished = true; setError(event.text) }
         if (event.type === 'complete') {
           finished = true
           setMessages(event.messages)
+          const reply = event.messages.at(-1)
+          if (reply?.role === 'assistant') setAnnouncement('Genie’s reply is ready.')
           setStreaming('')
           setError('')
         }
@@ -190,12 +211,26 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       <div className="thread live-thread">
         {messages.map((message, index) => message.role === 'user'
           ? <p key={index} className="user-message">{message.text}</p>
-          : <GenieReply key={index} text={message.text} />)}
+          : <GenieReply key={index} text={message.text} replyRef={index === messages.length - 1 ? lastReply : undefined} />)}
         {streaming && <GenieReply text={streaming} />}
+        <div className="sr-only" role="status" aria-atomic="true">{announcement}</div>
+        {readAloud.supported && !busy && messages.at(-1)?.role === 'assistant' && <div className="meal-examples">
+          <button type="button" disabled={recording} aria-pressed={readAloud.reading}
+            onClick={() => readAloud.toggle(lastReply.current?.innerText ?? '')}>
+            {readAloud.reading ? <Square size={15} aria-hidden="true" /> : <Volume2 size={17} aria-hidden="true" />}
+            {readAloud.reading ? 'Stop reading' : 'Listen to reply'}
+          </button>
+          {readAloud.error && <p role="status">{readAloud.error}</p>}
+        </div>}
         {trace.length > 0 && <details className="trace"><summary>Tool activity · {trace.filter(item => item.outcome === 'running').length}</summary>
           {trace.map((item, index) => <p key={index}>{item.tool} · {item.outcome}{item.elapsedMs === undefined ? '' : ` · ${item.elapsedMs} ms`}</p>)}
         </details>}
         <div role="status">{busy && !streaming ? 'Genie is working…' : ''}</div>
+        {portionOptions.length > 0 && <div className="meal-examples" aria-label="Portion options">
+          {portionOptions.map(option => <button type="button" key={option} disabled={busy} onClick={() => startDraft(option)}>
+            {option[0].toUpperCase() + option.slice(1)}
+          </button>)}
+        </div>}
         {approval && <section className="approval">
           <h2>{approval.kind === 'budget' ? 'Approve a budget change' : approval.kind === 'second' ? 'Confirm high-value order' : 'Review your order'}</h2>
           {approval.quote?.lines.map(line => <p key={line.dishId}>{line.quantity} × {line.name} · {money(line.quantity * line.unitPricePaise)}</p>)}
@@ -214,16 +249,30 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         {(messages.length > 0 || (hasDelivered && cart && !cartCount)) && <div className="meal-examples chat-actions">
           {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
           {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {
+            dictation.cancel()
+            readAloud.stop()
             setResetError('')
             resetDialog.current?.showModal()
           }}><Plus size={15} aria-hidden="true" /> New chat</button>}
         </div>}
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
-        <form className="composer" onSubmit={event => { event.preventDefault(); if (draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
-          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={draft} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
+        <form className="composer" onSubmit={event => { event.preventDefault(); if (!recording && draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
+          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={draft} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
-          <button className="send" aria-label="Send message" disabled={configured === null || busy || !draft.trim()}><ArrowUp size={23} /></button>
+          <button className="dictation-button" type="button" aria-label={recording ? 'Stop dictation' : 'Dictate message'} aria-pressed={recording}
+            title="Dictate a message in Indian English" disabled={configured === null || busy || dictation.phase === 'finishing'}
+            onClick={() => {
+              readAloud.stop()
+              dictation.toggle(transcript => {
+                const next = [draft.trimEnd(), transcript].filter(Boolean).join(' ')
+                if (next.length > 1600) return false
+                setDraft(next)
+                return true
+              })
+            }}>{recording ? <Square size={17} /> : <Mic size={20} />}</button>
+          <button className="send" aria-label="Send message" disabled={configured === null || busy || recording || !draft.trim()}><ArrowUp size={23} /></button>
         </form>
+        <p className="dictation-status" role="status">{dictation.status}</p>
       </footer>
     </section>
     <aside className="slip desktop-slip" aria-label="Cart">{slip}</aside>

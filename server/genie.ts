@@ -101,6 +101,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       return {
         messages: active.has(userId) ? current.messages : withInterruptionNotice(current.messages),
         approval: publicApproval(current.pending), configured: Boolean(planner),
+        portionOptions: current.pending?.kind === 'variant' ? current.pending.options.map(option => option.variant) : [],
       }
     },
     async turn(userId: string, token: string, url: URL, input: ChatInput, emit: (event: ChatEvent) => void, signal: AbortSignal) {
@@ -348,7 +349,11 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           } else if (choice && sizeAnswer) {
             const option = choice.options.find(candidate => candidate.variant === sizeAnswer)
             if (cart.version !== choice.cartVersion) text('Your cart changed. Please ask for the dish again to see the current size options.')
-            else if (!option) { pending = choice; text(`That size isn’t available for this request. ${variantQuestion(choice)}`) }
+              else if (!option) {
+                pending = choice
+                text(`That size isn’t available for this request. ${variantQuestion(choice)}`)
+                emit({ type: 'choice', kind: 'portion', options: choice.options.map(candidate => candidate.variant) })
+              }
             else {
               const edit = await execute('add_to_cart', { dish_id: option.dishId, quantity: choice.quantity, constraints: choice.constraints })
               if (changed) text(`I added ${choice.quantity} × ${option.name} to your cart.`)
