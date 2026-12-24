@@ -36,11 +36,16 @@ export function parseQuickOrder(message: string): QuickOrder | null {
   return filters
 }
 
+const numberWords = ['one', 'two', 'three', 'four', 'five']
+
+function quantityValue(value: string) {
+  return numberWords.indexOf(value.toLowerCase()) + 1 || Number(value)
+}
+
 export function requestedQuantity(message: string) {
   const match = /^(?:please )?make (?:it )?(one|two|three|four|five|\d{1,2})[.!]?$/i.exec(message.trim())
   if (!match) return null
-  const named = ['one', 'two', 'three', 'four', 'five'].indexOf(match[1].toLowerCase()) + 1
-  return named || Number(match[1])
+  return quantityValue(match[1])
 }
 
 const portionSizes = ['regular', 'large', 'small', 'medium']
@@ -100,15 +105,24 @@ export function asksForCartPreview(message: string) {
   return /^(?:please )?(?:(?:review|preview|show) (?:my |the )?cart|order what(?:'|’)s in (?:my |the )?cart)[.!]?$/i.test(message.trim().replace(/\s+/g, ' '))
 }
 
+export function parseDessertOrder(message: string) {
+  const match = /^(?:(?:please )?(?:order(?: me)?|get me|add) )?(?:a )?dessert under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?[.!]?$/i.exec(message.trim().replace(/\s+/g, ' '))
+  if (!match) return null
+  const max_total = Number(match[1])
+  return max_total > 0 && max_total <= 100000 ? { max_total, strict_budget: true as const } : null
+}
+
 export function parseMilderSwap(message: string) {
   const match = /^(?:please )?(?:swap|replace) (?:the )?(it|[\p{L}][\p{L}0-9 &()'-]{0,79}) (?:for|with) something less spicy[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
   return match?.[1].toLowerCase() ?? null
 }
 
 export function parseNamedAdd(message: string) {
-  const normalized = message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')
+  let normalized = message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')
     .replace(/,? and update (?:(?:my|the) )?cart[.!]?$/i, '')
     .replace(/^(?:please )?make (?:it )?(\d{1,2}) (?=\p{L})/iu, 'order $1 ')
+  const servings = /^(?:(?:please )?(add|order) )?(?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}?) for (one|two|three|four|five|\d{1,2})(?: people)?[.!]?$/iu.exec(normalized)
+  if (servings) normalized = `${servings[1] ?? 'order'} ${quantityValue(servings[3])} ${servings[2]}`
   const match = /^(?:please )?(add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(normalized)
   if (!match) return null
   const quantity = Number(match[2] ?? 1)

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asksForCartPreview, deliveryTimeAnswer, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
+import { asksForCartPreview, deliveryTimeAnswer, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -33,6 +33,8 @@ test('named dishes use a strict price limit and do not silently drop clauses', (
     query: 'mysore dosa', quantity: 2, variant: undefined, setQuantity: true, constraints: {},
   })
   assert.deepEqual(parseNamedAdd('add 2 lemon rice, and update cart'), parseNamedAdd('add 2 lemon rice'))
+  assert.deepEqual(parseNamedAdd('chicken biryani for two'), parseNamedAdd('order 2 chicken biryani'))
+  assert.deepEqual(parseNamedAdd('add large chicken biryani for two people'), parseNamedAdd('add 2 large chicken biryani'))
   assert.equal(parseNamedAdd('add 2 lemon rice, and update cart and place it'), null)
   assert.equal(requestedTimeChange('change time for Quinoa Salad'), 'quinoa salad')
   assert.equal(deliveryTimeAnswer('within 60 minutes'), 60)
@@ -56,4 +58,6 @@ test('dietary meals keep supported exclusions and checkout aliases request a pre
   assert(asksForCartPreview('order what’s in cart'))
   assert(asksForCartPreview("order what's in my cart"))
   assert(!asksForCartPreview('confirm'))
+  assert.deepEqual(parseDessertOrder('a dessert under 150'), { max_total: 150, strict_budget: true })
+  assert.equal(parseDessertOrder('a dessert under 150, no gluten'), null)
 })

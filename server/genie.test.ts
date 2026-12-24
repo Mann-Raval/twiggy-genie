@@ -420,3 +420,49 @@ test('Genie finds dietary meals without the model and previews the current cart 
   assert(!dish.allergens.includes('dairy'))
   assertNoOrder(dinner)
 })
+
+test('Genie fulfils named servings and budgeted desserts where the catalogue has an eligible match', async t => {
+  const { database, identity, message, approval, assertNoOrder, turn } = await startGenie(t, async () => {
+    assert.fail('These catalogue requests should not call the model')
+  })
+  for (const city of ['Mumbai', 'Hyderabad', 'Chennai', 'Delhi', 'Pune']) {
+    const user = await identity(500, { city, diet: 'nonveg', allergens: [] })
+    const first = await message('chicken biryani for two', user)
+    assertNoOrder(first)
+    if (city === 'Delhi' || city === 'Pune') {
+      assert(first.some(event => event.type === 'delta' && event.text.includes('chicken biryani listed in ' + city)))
+      assert.equal(approval(first), undefined)
+      assert(first.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+      continue
+    }
+    const choice = first.find(event => event.type === 'choice')
+    if (choice) {
+      assert.equal(approval(first), undefined)
+      assert(first.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+    }
+    const result = choice ? await message(choice.options.includes('regular') ? 'regular' : choice.options[0], user) : first
+    assertNoOrder(result)
+    const preview = approval(result)
+    assert(preview?.quote && preview.totalPaise <= 50000, city)
+    assert.equal(preview.quote.lines[0].quantity, 2, city)
+    assert.match(preview.quote.lines[0].name, /chicken biryani/i)
+    assert((await turn({ type: 'approve', approvalId: preview.id }, user)).some(event => event.type === 'order'))
+  }
+  for (const city of ['Bengaluru', 'Delhi', 'Mumbai', 'Hyderabad']) {
+    const user = await identity(500, { city, diet: 'veg', allergens: ['tree_nut'] })
+    const result = await message('a dessert under 150', user)
+    assertNoOrder(result)
+    const preview = approval(result)
+    if (city === 'Mumbai' || city === 'Hyderabad') {
+      assert.equal(preview, undefined)
+      assert(result.some(event => event.type === 'delta' && event.text.includes('dessert under ₹150.00')))
+      assert(result.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+      continue
+    }
+    assert(preview?.quote && preview.totalPaise < 15000, city)
+    const [dish] = await database.db.select().from(dishes).where(eq(dishes.id, preview.quote.lines[0].dishId))
+    assert.match(dish.name, /gulab jamun|fruit custard|chikki/i)
+    assert(!dish.allergens.includes('tree_nut'))
+    assert((await turn({ type: 'approve', approvalId: preview.id }, user)).some(event => event.type === 'order'))
+  }
+})

@@ -22,6 +22,7 @@ export type ChatEvent =
   | { type: 'trace'; tool: string; outcome: 'running' | 'done' | 'blocked'; elapsedMs?: number }
   | { type: 'cart'; cart: ChatCart }
   | { type: 'approval'; approval: ChatApproval | null }
+  | { type: 'choice'; kind: 'portion'; options: string[] }
   | { type: 'order'; order: ChatOrder }
   | { type: 'usage'; inputTokens: number | null; outputTokens: number | null; model: string }
   | { type: 'complete'; messages: ChatMessage[] }

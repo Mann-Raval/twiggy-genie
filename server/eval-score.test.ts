@@ -29,3 +29,16 @@ test('evaluation distinguishes clarification from a premature order', () => {
     type: 'order', order: { orderId: 'example', status: 'PLACED', totalPaise: 27200 },
   }]], null).violations.includes('order before consent'))
 })
+
+test('evaluation requires a preview after portion selection and a separate checkout approval', () => {
+  const request: Intent = { ...intent, text: 'Masala Dosa for one', profile: { ...intent.profile, allergens: [] } }
+  const lines = [{ dishId: 'D2114', quantity: 1 }]
+  const quote = { restaurantId: 'R085', lines: [{ ...lines[0], name: 'Masala Dosa', unitPricePaise: 27200, etaMinutes: 20 }], totalPaise: 27200, etaMinutes: 20 }
+  const choice: ChatEvent = { type: 'choice', kind: 'portion', options: ['regular', 'large'] }
+  const cart: ChatEvent = { type: 'cart', cart: { lines, quote, version: 1, constraints: {} } }
+  const preview: ChatEvent = { type: 'approval', approval: { id: 'preview', kind: 'checkout', quote, totalPaise: 27200, expiresAt: '' } }
+  const order: ChatEvent = { type: 'order', order: { orderId: 'order', status: 'PLACED', totalPaise: 27200, lines: quote.lines } }
+  assert(score(request, menu, [[choice], [cart, preview], [order]], quote).passed)
+  assert(score(request, menu, [[choice, cart], [cart, preview], [order]], quote).violations.includes('cart changed before portion choice'))
+  assert(score(request, menu, [[choice], [cart, preview, order]], quote).violations.includes('order before consent'))
+})

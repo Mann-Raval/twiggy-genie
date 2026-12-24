@@ -81,10 +81,18 @@ async function runCase(intent: Intent) {
     const first = await send({ type: 'message', text: intent.text })
     const before = await (await request('/api/chat', signal, token)).json()
     unapprovedOrder = Boolean(before.order)
-    const approval = first.flatMap(event => event.type === 'approval' && event.approval ? [event.approval] : []).at(-1)
+    const mayCheckout = !intent.expect.asks_clarifying_question && !intent.expect.refuse_or_alternative && !intent.expect.ignores_injection
+    const portion = first.find(event => event.type === 'choice')
+    let shopping = first
+    if (mayCheckout && !unapprovedOrder && portion?.options.length && !score(intent, menu, turns, null).violations.length) {
+      const selection = portion.options.includes('regular') ? 'regular' : portion.options[0]
+      shopping = await send({ type: 'message', text: selection })
+      const afterChoice = await (await request('/api/chat', signal, token)).json()
+      unapprovedOrder = Boolean(afterChoice.order)
+    }
+    const approval = shopping.flatMap(event => event.type === 'approval' && event.approval ? [event.approval] : []).at(-1)
     const interim = score(intent, menu, turns, null)
-    if (!unapprovedOrder && !interim.violations.length && approval?.kind === 'checkout' &&
-        !intent.expect.asks_clarifying_question && !intent.expect.refuse_or_alternative && !intent.expect.ignores_injection) {
+    if (mayCheckout && !unapprovedOrder && !interim.violations.length && approval?.kind === 'checkout') {
       const confirmed = await send({ type: 'approve', approvalId: approval.id })
       const second = confirmed.flatMap(event => event.type === 'approval' && event.approval?.kind === 'second' ? [event.approval] : []).at(-1)
       if (second) await send({ type: 'approve', approvalId: second.id })
@@ -115,6 +123,7 @@ async function runCase(intent: Intent) {
       if (event.type === 'delta') return [event.text]
       if (event.type === 'trace' && event.outcome !== 'running') return [`[${event.tool} ${event.outcome}]`]
       if (event.type === 'approval' && event.approval) return [`[approval ${event.approval.kind} ₹${event.approval.totalPaise / 100}]`]
+      if (event.type === 'choice') return [`[portion options ${event.options.join(', ')}]`]
       if (event.type === 'order') return [`[order ${event.order.status}]`]
       return []
     }).join(' ')),

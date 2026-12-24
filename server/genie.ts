@@ -9,7 +9,8 @@ import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
-  parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange, requestedVariant,
+  parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
+  requestedQuantity, requestedTimeChange, requestedVariant,
 } from './quick-order'
 
 type Args = Record<string, unknown>
@@ -22,6 +23,7 @@ const menuBlockers = {
 }
 const lightMealNames = /\b(?:idli|upma|poha|khichdi|salad)\b/i
 const mealNames = /\b(?:biryani|rice|dosa|idli|upma|poha|khichdi|salad|dal|thali|curry|noodles|pulao|chaat|vada|paneer|sambar|rajma|chole)\b/i
+const dessertNames = /\b(?:gulab jamun|fruit custard|rasmalai|chikki|jalebi|kheer|halwa|kulfi|ice cream|ladoo|laddu|shrikhand|payasam|sandesh|rabri|brownie|cake)\b/i
 export class GenieProviderError extends Error {
   constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
 }
@@ -209,7 +211,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const namedRequest = revised ?? parseNamedAdd(message)
           const lightMeal = parseLightMealOrder(message)
           const dietMeal = parseDietMealOrder(message)
-          const meal = lightMeal ?? dietMeal
+          const dessert = parseDessertOrder(message)
+          const meal = lightMeal ?? dietMeal ?? dessert
           const milderSwap = parseMilderSwap(message)
           const moreSpice = asksForMoreSpice(message)
           const sizeAnswer = requestedVariant(message)
@@ -260,7 +263,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             return next
           }
           const dishName = timeChange ?? namedRequest?.query
-          const location = !quick && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName) : undefined
+          const location = !quick && !meal && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
           const menuQuestion = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu)[.!?]?$/i.test(message)
@@ -376,6 +379,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                     cartVersion: cart.version, quantity: count, constraints, options: [...sizes.values()] }
                   pending = question
                   text(variantQuestion(question))
+                  emit({ type: 'choice', kind: 'portion', options: question.options.map(option => option.variant) })
                 } else if (!match && quick) {
                   const milder = await execute('search_restaurants', { ...quick, limit: 1 })
                   const hasMilder = Array.isArray(milder.restaurants) && milder.restaurants.length > 0
@@ -404,23 +408,25 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             }
           } else if (meal) {
             if (cart.lines.length) {
-              text('Would you like to add a meal from your current restaurant or change what’s in the cart?')
+              text('Your cart already has items. To add another dish, tell me its name or ask to review your cart.')
             } else {
               const search = await execute('search_restaurants', { ...meal, limit: 30 })
               const venues = search.restaurants as SearchVenue[] | undefined
-              const names = lightMeal ? lightMealNames : mealNames
+              const names = dessert ? dessertNames : lightMeal ? lightMealNames : mealNames
               const match = venues?.flatMap(venue => venue.matchingDishes.filter(dish =>
                 names.test(dish.name) && (!lightMeal || !/\((?:large|combo)\)$/i.test(dish.name)))
                 .map(dish => ({ ...dish, restaurant: venue.name })))
                 .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
-              else if (!match) text(`I couldn’t find a ${lightMeal ? 'light meal' : 'meal'} that fits your preferences and budget. Your cart is unchanged.`)
+              else if (!match) text(dessert
+                ? `I couldn’t find a dessert under ${rupees(dessert.max_total * 100)} in your city that matches your saved preferences. Your cart is unchanged.`
+                : `I couldn’t find a ${lightMeal ? 'light meal' : 'meal'} that fits your preferences and budget. Your cart is unchanged.`)
               else {
                 const edit = await execute('add_to_cart', { dish_id: match.id, constraints: meal })
                 if (changed) {
                   const details = dietMeal
                     ? ` The menu doesn’t list ${dietMeal.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
-                    : ' The menu doesn’t provide portion sizes or nutrition information.'
+                    : lightMeal ? ' The menu doesn’t provide portion sizes or nutrition information.' : ''
                   text(`I added ${match.name} from ${match.restaurant} for ${rupees(match.pricePaise)}.${details}`)
                 } else if (!budget.approval) text(cartEditError(edit, 'That dish could not be added.'))
               }

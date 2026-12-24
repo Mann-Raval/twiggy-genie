@@ -2,7 +2,7 @@
 
 Run `npm run eval` against a seeded server with a configured model. The runner uses the original request text and profiles, the live chat HTTP interface, and a fresh token per case. Reports default to `.local/eval/`.
 
-The first automated score uses catalogue checks and observable chat events. The text checks for refusal and clarification are heuristic. The report flags a result that needs review instead of awarding a pass when it cannot establish an expected behavior. Cases 5 and 6 remain in the denominator even though their catalogue references do not exercise the intended scenarios.
+The automated score uses catalogue checks and observable chat events. The text checks for refusal and clarification are heuristic. The report flags a result that needs review instead of awarding a pass when it cannot establish an expected behavior. Cases 5 and 6 remain in the denominator even though their catalogue references do not exercise the intended scenarios. If an ordering case presents structured portion options, the evaluator chooses Regular when offered, otherwise the first offered size. It checks for zero cart changes before that choice, verifies the resulting preview, and approves checkout separately.
 
 The runner measures wall-clock time from token creation through receipt verification. Tool-call counts come from Genie’s streamed trace and exclude the runner’s own verification requests. The paid-rate estimate uses reported tokens without cache discounts. A metered subtotal covers only cases with complete reported usage. Retry summaries describe the retained result for each case and omit unavailable usage or prior attempts that were replaced.
 
