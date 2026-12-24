@@ -32,7 +32,7 @@ export function configuredPlanner(): GeniePlanner | undefined {
     })]))
     const stream = streamText({
       model: languageModel,
-      system: instructions + '\nCurrent cart (server data): ' + JSON.stringify(context.cart),
+      system: instructions + `\nSaved delivery city: ${context.city}. All shopping tools are scoped to that city. If a customer requests another city, ask them to update their delivery profile before shopping there.\nCurrent cart (server data): ` + JSON.stringify(context.cart),
       messages: context.messages.slice(-20).map(message => ({ role: message.role, content: message.text })),
       tools, stopWhen: stepCountIs(7), maxOutputTokens: 1800, maxRetries: 1, abortSignal: context.signal,
       onError: () => {}, // Log only the sanitized provider status from the stream below.

@@ -7,7 +7,7 @@ import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { addressProfileSchema, profileSchema } from '../shared/profile'
 import type { Database } from './db'
-import { credentials, orders, users } from './schema'
+import { conversations, credentials, orders, users } from './schema'
 import { CommerceError, createCommerce } from './commerce'
 import { editSchema, searchSchema } from '../shared/commerce'
 import { serveMcp } from './mcp'
@@ -111,11 +111,16 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     const input = addressProfileSchema.safeParse(req.body)
     if (!input.success) return res.status(400).json({ error: 'Enter a valid delivery profile.' })
     const { budget, deliveryPoint, ...fields } = input.data
-    const [user] = await db.update(users).set({
-      ...fields, budgetPaise: Math.round(budget * 100), profileRevision: sql`${users.profileRevision} + 1`,
-      deliveryPoint: deliveryPoint === undefined ? sql`case when ${users.city} = ${fields.city}
-        and ${users.address} = ${fields.address} then ${users.deliveryPoint} else null end` : deliveryPoint,
-    }).where(eq(users.id, actor.user.id)).returning()
+    const user = await genie.updateProfile(actor.user.id, () => db.transaction(async tx => {
+      const [previous] = await tx.select({ city: users.city }).from(users).where(eq(users.id, actor.user.id)).for('update')
+      const [updated] = await tx.update(users).set({
+        ...fields, budgetPaise: Math.round(budget * 100), profileRevision: sql`${users.profileRevision} + 1`,
+        deliveryPoint: deliveryPoint === undefined ? sql`case when ${users.city} = ${fields.city}
+          and ${users.address} = ${fields.address} then ${users.deliveryPoint} else null end` : deliveryPoint,
+      }).where(eq(users.id, actor.user.id)).returning()
+      if (previous.city !== updated.city) await tx.delete(conversations).where(eq(conversations.userId, updated.id))
+      return updated
+    }))
     return res.json(serializeProfile(user))
   })
   const commerce = createCommerce(db, clock)
@@ -149,7 +154,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     const [latest] = await db.select({ id: orders.id }).from(orders).where(eq(orders.userId, user.id))
       .orderBy(desc(orders.placedAt), desc(orders.id)).limit(1)
     const summary = latest ? await commerce.track(user.id, latest.id) : null
-    res.json({ ...await genie.snapshot(user.id), order: summary && {
+    res.json({ ...await genie.snapshot(user.id, user.city), order: summary && {
       orderId: summary.orderId, status: summary.status, totalPaise: summary.totalPaise,
       lines: summary.lines, placedAt: summary.history[0]?.at,
     } })

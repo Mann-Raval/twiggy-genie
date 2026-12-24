@@ -33,12 +33,12 @@ async function startGenie(t: TestContext, fakePlanner: GeniePlanner) {
     return { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
   }
   const headers = await identity(600)
-  async function turn(input: ChatInput, auth = headers) {
+  async function turn(input: ChatInput, auth: HeadersInit = headers) {
     const response = await fetch(host + '/chat', { method: 'POST', headers: auth, body: JSON.stringify(input) })
     assert.match(response.headers.get('content-type') ?? '', /application\/x-ndjson/)
     return (await response.text()).trim().split('\n').map(line => JSON.parse(line) as ChatEvent)
   }
-  const message = (text: string, auth = headers) => turn({ type: 'message', text }, auth)
+  const message = (text: string, auth: HeadersInit = headers) => turn({ type: 'message', text }, auth)
   const approval = (events: ChatEvent[]) => events.flatMap(event => event.type === 'approval' && event.approval ? [event.approval] : []).at(-1)
   const assertNoOrder = (events: ChatEvent[]) => assert(!events.some(event => event.type === 'order'))
   return { database, host, identity, headers, turn, message, approval, assertNoOrder, advance: (ms: number) => { now += ms } }
@@ -360,8 +360,9 @@ test('Genie treats cart review and checkout as separate decisions and applies na
 })
 
 test('New chat clears saved context and approvals while retaining the cart and owner-only order history', async t => {
-  const { host, headers, identity, turn, message, approval, assertNoOrder } = await startGenie(t, async ({ messages, text }) => {
-    assert.deepEqual(messages, [{ role: 'user', text: 'What did I ask before?' }])
+  const { host, headers, identity, turn, message, approval, assertNoOrder } = await startGenie(t, async ({ city, messages, text }) => {
+    assert.equal(city, 'Bengaluru')
+    assert.deepEqual(messages, [{ role: 'user', text: 'What did I ask before?', deliveryCity: city }])
     text('This is the first message in this chat.')
   })
   const initial = approval(await message('Add regular Gulab Jamun under 200'))
@@ -514,6 +515,37 @@ test('Genie answers allergy requests without the model and applies chat allergie
   assertNoOrder(preview)
   assert.equal(approval(preview)?.quote?.lines[0].dishId, 'D2114')
   assert(preview.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('soy')))
+})
+
+test('Genie respects the saved city and clears old menu context when the profile city changes', async t => {
+  const { host, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('City mismatch and menu browsing should not call the model')
+  })
+  const profile = { city: 'Pune', address: 'Test delivery address', diet: 'veg', allergens: ['peanut'], budget: 600 }
+  const signup = await fetch(host + '/auth/signup', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...profile, email: 'city-regression@example.test', password: 'City regression password' }),
+  })
+  assert(signup.ok)
+  const headers = { Cookie: signup.headers.get('set-cookie')!.split(';')[0], 'Content-Type': 'application/json' }
+  const mismatch = await message('order masala dosa in Bangalore', headers)
+  assertNoOrder(mismatch)
+  assert.equal(approval(mismatch), undefined)
+  assert(mismatch.some(event => event.type === 'delta' && /Pune.*Bengaluru.*Profile/.test(event.text)))
+  assert(!mismatch.some(event => event.type === 'trace' && /search_restaurants|get_menu|add_to_cart/.test(event.tool)))
+
+  const browse = await message('What can I order now?', headers)
+  assert(browse.some(event => event.type === 'delta' && event.text.includes('**Pune**')))
+  const changed = await fetch(host + '/profile', { method: 'PUT', headers, body: JSON.stringify({ ...profile, city: 'Bengaluru' }) })
+  assert(changed.ok)
+  const snapshot = await (await fetch(host + '/chat', { headers })).json()
+  assert.deepEqual(snapshot.messages, [])
+  assert.equal(snapshot.approval, null)
+  const stale = await message('show me whole menu for each restaurant', headers)
+  assert(!stale.some(event => event.type === 'trace' && event.tool === 'get_menu'))
+  const updated = await message('What can I order now?', headers)
+  assert(updated.some(event => event.type === 'delta' && event.text.includes('**Bengaluru**')))
+  assertNoOrder(updated)
 })
 
 test('Genie browses nearby restaurants and reuses their IDs for a full menu follow-up', async t => {

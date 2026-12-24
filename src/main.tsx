@@ -109,10 +109,10 @@ function App() {
       </div>
     </header>
     {viewingOrders ? <Orders key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} />
-      : live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
+      : live ? <LiveGenie key={profile?.city ?? 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Guided ordering tour">
-        <p className="demo-label"><i /> Guided tour · Bengaluru</p>
+        <p className="demo-label"><i /> Guided tour · Bengaluru example</p>
         {stage === 'empty' ? <Welcome showGuide onTry={prompt => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
           <h1 className="thread-title">Your next meal</h1>
           <p className="user-message">{meal.prompt}</p>

@@ -1,6 +1,6 @@
-# Twiggy Genie · proposed architecture
+# Twiggy Genie · architecture
 
-These are design decisions for the first build. The brief leaves the stack, pricing extras, travel model, confirmation lifetime and cancellation cutoff open.
+Twiggy Genie runs a shared commerce service behind REST and MCP, with a web agent that uses the same MCP contract. The implementation favors one deployment and a seeded delivery simulator so judges can exercise ordering end to end.
 
 ## One deployment, three interfaces
 
@@ -92,6 +92,8 @@ Search filters are read-only. Genie carries current request restrictions into ca
 Browser dictation writes to the editable chat composer. Only Send passes the text to the authenticated chat endpoint. Reply playback uses the rendered assistant text and runs on user request. The browser supplies both speech services. Cart, approval and order events use the same paths as typed chat. A saved pending portion question provides its public options on reload.
 
 Menu browsing uses `search_restaurants` and `get_menu` directly. A nearby list shows up to three restaurants and keeps their catalogue IDs with the reply. A full-menu follow-up reads those restaurants again with the current user restrictions. Both turns are read-only and can run without the model.
+
+The authenticated profile supplies the delivery city to Genie, the model, and the shared commerce rules. Named requests for another supported delivery city direct the user to Profile. Saving a city change clears the conversation and its menu references. The cart and order history stay with the account. Checkout rejects previews tied to the previous profile revision, and an out-of-city cart item cannot be purchased.
 
 For supported restaurant recommendation requests, Genie looks up the named venue through `search_restaurants` with the user's restrictions. It shows matching dishes and asks the user to choose. For a named dish absent in the current city, it asks for an alternative and carries the requested serving count into the question. These replies leave the cart unchanged.
 

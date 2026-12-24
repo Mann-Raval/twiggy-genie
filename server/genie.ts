@@ -4,9 +4,10 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
+import { cities } from '../shared/profile'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
-import { conversations, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
+import { conversations, users, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
   parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
@@ -16,6 +17,8 @@ import {
 type Args = Record<string, unknown>
 type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
 type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
+const cityNames = cities.join('|') + '|Bangalore'
+const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])`, 'gi')
 const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu|what(?:s| is) in (?:the )?menu(?: what can i order(?: now)?)?|what can i order(?: now)?)$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
@@ -44,6 +47,7 @@ class GenieModelTimeout extends Error {}
 export type GenieTool = { name: string; description?: string; inputSchema: Args }
 export type GeniePlanner = (context: {
   messages: ChatMessage[]
+  city: string
   tools: GenieTool[]
   cart: ChatCart
   execute: (name: string, args: Args) => Promise<Args>
@@ -89,8 +93,10 @@ const toolPayloadQuote = (value: Args): Quote => ({
 
 export function createGenie(db: Database, commerce: ReturnType<typeof createCommerce>, planner?: GeniePlanner, clock: () => Date = () => new Date()) {
   const active = new Set<string>()
-  async function state(userId: string) {
+  async function state(userId: string, city: string) {
     const [row] = await db.select().from(conversations).where(eq(conversations.userId, userId))
+    const deliveryCity = row?.messages.at(-1)?.deliveryCity
+    if (deliveryCity && deliveryCity !== city) return { messages: [], pending: null }
     return { messages: row?.messages ?? [], pending: row?.pending && new Date(row.pending.expiresAt) > clock() ? row.pending : null }
   }
 
@@ -100,6 +106,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
   }
 
   return {
+    async updateProfile<T>(userId: string, update: () => Promise<T>): Promise<T> {
+      if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for Genie to finish before saving your delivery profile.')
+      active.add(userId)
+      try {
+        return await update()
+      } finally {
+        active.delete(userId)
+      }
+    },
     async reset(userId: string) {
       if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for the current reply before starting a new chat.')
       active.add(userId)
@@ -109,8 +124,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         active.delete(userId)
       }
     },
-    async snapshot(userId: string) {
-      const current = await state(userId)
+    async snapshot(userId: string, city: string) {
+      const current = await state(userId, city)
       return {
         messages: active.has(userId) ? current.messages : withInterruptionNotice(current.messages),
         approval: publicApproval(current.pending), configured: Boolean(planner),
@@ -123,13 +138,19 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       const client = new Client({ name: 'twiggy-web-genie', version: '0.4.0' })
       let acceptedMessages: ChatMessage[] | undefined
       try {
-        let { messages, pending } = await state(userId)
+        const [profile] = await db.select({ city: users.city }).from(users).where(eq(users.id, userId))
+        if (!profile) throw new CommerceError(401, 'UNAUTHENTICATED', 'The delivery profile is unavailable.')
+        const { city } = profile
+        let { messages, pending } = await state(userId, city)
+        const otherCity = input.type === 'message' ? Array.from(input.text.matchAll(cityMention), match =>
+          cities.find(name => name.toLowerCase() === match[1].toLowerCase()) ?? 'Bengaluru')
+          .find(name => name !== city) : undefined
         const previous = isApproval(pending) ? pending : null
         const choice = pending?.kind === 'variant' ? pending : null
         const review = pending?.kind === 'cart_review'
         const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id : affirm.test(input.text))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
-        messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
+        messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.', deliveryCity: city }]
         const chatAllergens = [...new Set(messages.flatMap(message => {
           const allergy = message.role === 'user' ? parseCuisineAllergy(message.text) : null
           return allergy ? [allergy.allergen] : []
@@ -200,7 +221,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           return approval
         }
 
-        if (approved && previous) {
+        if (otherCity) {
+          text(`Your delivery city is **${city}**. To browse or order in **${otherCity}**, update the city and delivery address in **Profile** first.`)
+        } else if (approved && previous) {
           if (previous.kind === 'budget') {
             const { data, failed } = await runTool('add_to_cart', { ...previous.edit, budget_challenge: previous.challenge })
             if (failed) text(String(data.error ?? 'The edit could not be applied.'))
@@ -381,7 +404,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             else {
               menuRestaurantIds = venues.map(venue => venue.id)
               const sections = venues.map(venue => `### ${venue.name}\n\n${distinctDishes(venue.matchingDishes, 3).map(menuLine).join('\n')}`)
-              text(`Here are nearby options that fit your profile and budget.\n\n${sections.join('\n\n')}\n\nAsk for the full menus or tell me which dish you’d like.`)
+              text(`Here are options in **${city}** that fit your profile and budget.\n\n${sections.join('\n\n')}\n\nAsk for the full menus or tell me which dish you’d like.`)
             }
           } else if (choice && sizeAnswer) {
             const option = choice.options.find(candidate => candidate.variant === sizeAnswer)
@@ -586,7 +609,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const deadline = AbortSignal.timeout(25000)
             modelSignal = AbortSignal.any([signal, deadline])
             try {
-              await planner({ messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
+              await planner({ city, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
               })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
               if (deadline.aborted) throw new GenieModelTimeout()
@@ -609,14 +632,14 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         }
         await readCart()
         if (!reply) text('Tell me what you’d like to order or change.')
-        messages = [...messages, { role: 'assistant' as const, text: reply, ...(menuRestaurantIds && { menuRestaurantIds }) }].slice(-32)
+        messages = [...messages, { role: 'assistant' as const, text: reply, deliveryCity: city, ...(menuRestaurantIds && { menuRestaurantIds }) }].slice(-32)
         await save(userId, messages, pending)
         emit({ type: 'approval', approval: publicApproval(pending) })
         emit({ type: 'complete', messages })
       } catch (error) {
         if (!acceptedMessages) throw error
         const explanation = failureMessage(error, signal)
-        const messages = [...acceptedMessages, { role: 'assistant' as const, text: explanation }].slice(-32)
+        const messages = [...acceptedMessages, { role: 'assistant' as const, text: explanation, deliveryCity: acceptedMessages.at(-1)?.deliveryCity }].slice(-32)
         await save(userId, messages, null)
         emit({ type: 'error', text: explanation })
         emit({ type: 'complete', messages })

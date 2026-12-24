@@ -6,6 +6,14 @@ Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoin
 
 MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`. [Get a token and connect](#mcp-quickstart)
 
+## Feature status
+
+| Area | Available |
+| --- | --- |
+| Core | Signup, delivery profile, seeded catalogue and ETA, carts, checkout, cancellation, simulated tracking, eight authenticated MCP tools, and the evaluation runner |
+| Genie | Streaming chat and tool trace, multi-turn cart edits, portion choices, order memory, live tracking, and voice input and reply playback |
+| Optional extensions | Dedicated Hinglish support, group carts, and time or weather suggestions remain open |
+
 ## Run locally
 
 Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if execution policy blocks `npm.ps1`.
@@ -63,7 +71,7 @@ Use a browser with speech recognition on HTTPS or localhost. Availability, accur
 
 ## Judge walkthrough
 
-Use a fresh Bengaluru account with a vegetarian diet, peanut exclusion and a ₹600 default budget.
+In an incognito window, open **Live chat**, choose **Create an account**, and use a new test email, a password of at least 12 characters, and a sample delivery address. Select Bengaluru, vegetarian, peanut exclusion and a ₹600 default budget. Each reviewer can create a separate browser login. For automated tests and MCP Inspector, use the [fresh evaluation token endpoint](#evaluation-identity).
 
 1. In **Live chat**, send “Order something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.” Open **Tool activity** and show the ₹272 cart preview. The restaurant’s menu lists no peanut for the selected dish. Cross-contact is unknown.
 2. Say “Make it two.” Approve the ₹544 budget change. Show the new preview with two portions. Approve that preview separately to place the simulated order.
@@ -73,6 +81,14 @@ Use a fresh Bengaluru account with a vegetarian diet, peanut exclusion and a ₹
 For a before-and-after example, use case 9 from the benchmark. The earlier build stopped before checkout preview on a gluten-free Jain request. The updated build looked up the dish using both restrictions, added ₹270 Millet Khichdi, and waited for approval. [Hosted dietary ordering rerun](#hosted-dietary-ordering-rerun)
 
 Genie asks when a required choice is missing. “Make it two” with an empty cart asks which dish to change. A request for a named dish with multiple eligible sizes asks for a size. When the user delegates the dish choice and the catalogue has an eligible match, Genie can add it to the cart and show the preview.
+
+## AI usage log
+
+| Use | Where it appears |
+| --- | --- |
+| Codex | Assisted implementation, tests, debugging, architecture notes, and submission rehearsals in this repository |
+| Gemini | Tool-calling fallback for free-form Genie requests. See the [recorded evals](#agent-evaluation) for measured usage and outcomes. |
+| ImageGen | Original food illustrations for the welcome and account screens |
 
 ## Evaluation identity
 
