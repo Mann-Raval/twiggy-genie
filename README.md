@@ -236,6 +236,23 @@ The four catalogue-limited biryani and dessert cases still ended without checkou
 
 The clean setup rehearsal downloaded the official dataset, seeded 120 restaurants and 3,000 dishes, and passed 25 backend and 16 browser tests. It uncovered and fixed a local Orders-page file-serving issue when the project path included a hidden directory.
 
+#### Hosted allergy reliability rerun
+
+The December 24, 2026 run replayed the same 40 original intents against Render at `2bcb75a`. It used the same model, scoring and price inputs as the submission rehearsal, with a five-second interval between new cases.
+
+| Metric | Allergy reliability rerun |
+|---|---:|
+| Task success | 34/40 (85%) |
+| Completed / interrupted conversations | 38 / 2 |
+| Allergy refusal and alternative cases | 11/11 passed |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls per attempt | 5.33 |
+| Mean / p95 elapsed time | 2.51 s / 6.48 s |
+| Estimated metered subtotal | $0.00064 across 1 case |
+| Total run cost | Unavailable |
+
+Four biryani and dessert cases remained unavailable in the supplied catalogue. Cases 5 and 6 timed out and are counted as failures. The hosted MCP smoke test verified all eight tools, a simulated checkout and preview replay protection. A separate live check showed that a soy allergy declared in the conversation blocked checkout for an existing conflicting item. All 26 backend and 16 browser tests passed.
+
 #### Hosted ordering walkthrough
 
 The earlier run of case 2, “get me a light jain lunch,” suggested khichdi and stopped before adding it. On Render at `a7f6fd2`, the same request added Millet Khichdi for ₹338, showed the checkout preview, and placed the simulated order only after explicit approval. Genie treated the dish name as a cue for a light meal and told the user that the menu lacks portion and nutrition information.
