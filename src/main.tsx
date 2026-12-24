@@ -75,12 +75,12 @@ function App() {
       setStage('placed')
     } else {
       setNotice(stage === 'empty' ? 'Try one of the meal examples.' :
-        'Use the actions below the order summary to continue the demo.')
+        'Use the actions below the order summary to continue.')
     }
   }
 
   function slip() {
-    if (stage === 'placed') return <Receipt totalPaise={quantity * meal.price * 100} status="Placed · demo" lines={[
+    if (stage === 'placed') return <Receipt totalPaise={quantity * meal.price * 100} status="Sample" lines={[
       { dishId: meal.id, name: menuName, quantity, unitPricePaise: meal.price * 100 },
     ]} />
     return <>
@@ -99,7 +99,7 @@ function App() {
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
         <nav className="mode-nav" aria-label="Main navigation">
-          <a className="mode-link" href={live && !viewingOrders ? '/' : '/?live=1'}>{live && !viewingOrders ? 'Demo' : 'Live chat'}</a>
+          <a className="mode-link" href={live && !viewingOrders ? '/' : '/?live=1'}>{live && !viewingOrders ? 'Guided tour' : 'Live chat'}</a>
           {live && !viewingOrders && <a className="mode-link" href="/orders">Orders</a>}
         </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
@@ -111,8 +111,8 @@ function App() {
     {viewingOrders ? <Orders key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} />
       : live ? <LiveGenie key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
-      <section className="conversation" aria-label="Ordering demo">
-        <p className="demo-label"><i /> Guided demo · Bengaluru</p>
+      <section className="conversation" aria-label="Guided ordering tour">
+        <p className="demo-label"><i /> Guided tour · Bengaluru</p>
         {stage === 'empty' ? <Welcome showGuide onTry={prompt => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
           <h1 className="thread-title">Your next meal</h1>
           <p className="user-message">{meal.prompt}</p>
@@ -122,18 +122,18 @@ function App() {
             <div className="dish-facts"><strong>{rupees(meal.price)} each</strong><span><Clock size={16} />{meal.eta} min</span><span>Spice {meal.spice}/5</span><span className="veg"><Leaf size={16} />Veg</span></div>
             <p className="safety">{meal.allergens.length ? `Listed allergens: ${meal.allergens.join(', ')}.` : 'No peanut listed.'} Cross-contact is unknown.</p>
           </article>
-          <details className="trace"><summary>Demo tool activity</summary><p>search_restaurants · Bengaluru · {meal.label} · under {rupees(meal.budget)}</p><p>add_to_cart · {meal.id} · {quantity} item{quantity === 1 ? '' : 's'}</p><p>preview_order · {total}</p></details>
+          <details className="trace"><summary>Sample tool activity</summary><p>search_restaurants · Bengaluru · {meal.label} · under {rupees(meal.budget)}</p><p>add_to_cart · {meal.id} · {quantity} item{quantity === 1 ? '' : 's'}</p><p>preview_order · {total}</p></details>
           <section className="approval" aria-live="polite">
             {stage === 'blocked' ? <>
               <h2>Two would cost {doubled}.</h2><p>Your limit is under {rupees(meal.budget)}. The slip still has one item.</p>
               <button className="primary" onClick={() => { setQuantity(2); setStage('preview') }}>Raise limit to {doubled} and update cart</button>
               <button className="text-button" onClick={() => setStage('preview')}>Keep one</button>
             </> : stage === 'placed' ? <>
-              <h2>Demo order placed</h2><p>{quantity} × {meal.name} · {total} · Simulated receipt</p>
+              <h2>Your sample receipt is ready</h2><p>{quantity} × {meal.name} · {total}</p>
               <button className="text-button" onClick={() => { setStage('empty'); setNotice('') }}>Start over</button>
             </> : <>
-              <h2>Review your demo order</h2><p>{quantity} × {meal.name} · {total} · {meal.eta} min</p>
-              <button className="primary" onClick={() => setStage('placed')}>Yes, place demo order · {total}</button>
+              <h2>Review your order</h2><p>{quantity} × {meal.name} · {total} · {meal.eta} min</p>
+              <button className="primary" onClick={() => setStage('placed')}>Confirm sample order · {total}</button>
               {quantity === 1 && <button className="text-button" onClick={doubleQuantity}>Make it two</button>}
             </>}
           </section>
@@ -142,7 +142,7 @@ function App() {
         <footer className="compose-area">
           <button className="mobile-cart" onClick={() => setSlipOpen(true)}><ReceiptText size={17} /> {stage === 'placed' ? 'View receipt' : 'View order slip'} <strong>{stage === 'empty' ? '₹0' : total}</strong></button>
           <form className="composer" onSubmit={event => { event.preventDefault(); send() }}>
-            <textarea ref={composer} aria-label="Message Genie" placeholder="Try a demo prompt…" rows={1} value={draft} onChange={event => setDraft(event.target.value)}
+            <textarea ref={composer} aria-label="Message Genie" placeholder="Try a sample request…" rows={1} value={draft} onChange={event => setDraft(event.target.value)}
               onKeyDown={event => {
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
                   event.preventDefault()

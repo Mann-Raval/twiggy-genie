@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Guided ordering tour' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Live chat', exact: true })).toHaveAttribute('href', '/?live=1')
   await expect(page.getByText('open Live chat', { exact: true })).toHaveCount(0)
@@ -18,9 +19,9 @@ test('budget approval updates the slip and requires a separate order confirmatio
     await expect(page.getByRole('complementary').getByText('1 × Mysore Masala Dosa')).toBeVisible()
   }
   await page.getByRole('button', { name: 'Raise limit to ₹544 and update cart' }).click()
-  await expect(page.getByRole('heading', { name: 'Demo order placed' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Yes, place demo order · ₹544' }).click()
-  await expect(page.getByRole('heading', { name: 'Demo order placed' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your sample receipt is ready' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Confirm sample order · ₹544' }).click()
+  await expect(page.getByRole('heading', { name: 'Your sample receipt is ready' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
@@ -116,13 +117,17 @@ test('voice drafts need Send, portion choices need review, and completed replies
       onstart?: () => void
       onend?: () => void
       onerror?: (event: { error: string }) => void
-      onresult?: (event: { results: { transcript: string }[][] }) => void
+      onresult?: (event: { results: ({ transcript: string }[] & { isFinal: boolean })[] }) => void
       start() {
         this.onstart?.()
-        if (!phrases.length) this.onerror?.({ error: 'not-allowed' })
+        if (!phrases.length) {
+          this.onerror?.({ error: 'not-allowed' })
+          return
+        }
+        this.onresult?.({ results: [Object.assign([{ transcript: phrases[0] === 'yes' ? 'yes' : 'order lemon' }], { isFinal: false })] })
       }
       stop() {
-        this.onresult?.({ results: [[{ transcript: phrases.shift()! }]] })
+        this.onresult?.({ results: [Object.assign([{ transcript: phrases.shift()! }], { isFinal: true })] })
         this.onend?.()
       }
       abort() { this.onend?.() }
@@ -159,7 +164,9 @@ test('voice drafts need Send, portion choices need review, and completed replies
   const composer = page.getByRole('textbox', { name: 'Message Genie' })
   const send = page.getByRole('button', { name: 'Send message' })
   await dictate.click()
+  await expect(composer).toHaveValue('order lemon')
   await expect(send).toBeDisabled()
+  expect(requests).toHaveLength(0)
   await page.getByRole('button', { name: 'Stop dictation' }).click()
   await expect(composer).toHaveValue('order lemon rice')
   expect(requests).toHaveLength(0)
@@ -173,6 +180,8 @@ test('voice drafts need Send, portion choices need review, and completed replies
   await expect(page.locator('html')).toHaveAttribute('data-spoken', 'Review your order for 228 rupees.')
   await dictate.click()
   await expect(page.locator('html')).not.toHaveAttribute('data-spoken', /.+/)
+  await expect(composer).toHaveValue('yes')
+  await expect(send).toBeDisabled()
   await page.getByRole('button', { name: 'Stop dictation' }).click()
   await expect(composer).toHaveValue('yes')
   await expect(page.getByRole('button', { name: /Yes, place order/ })).toBeVisible()
@@ -257,7 +266,7 @@ test('a different meal carries its own price and name through the demo', async (
   await page.getByRole('button', { name: 'Make it two' }).click()
   await expect(page.getByRole('heading', { name: 'Two would cost ₹368.' })).toBeVisible()
   await page.getByRole('button', { name: 'Raise limit to ₹368 and update cart' }).click()
-  await page.getByRole('button', { name: 'Yes, place demo order · ₹368' }).click()
+  await page.getByRole('button', { name: 'Confirm sample order · ₹368' }).click()
   if (project.name === 'phone') await page.getByRole('button', { name: /View receipt/ }).click()
   const receipt = project.name === 'phone' ? page.getByRole('dialog') : page.getByRole('complementary')
   await expect(receipt).toContainText('Dal Makhani')
@@ -289,7 +298,7 @@ test('the printed receipt shows items and the total without the chat', async ({ 
   await page.goto('/')
   await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
-  await page.getByRole('button', { name: /Yes, place demo order/ }).click()
+  await page.getByRole('button', { name: /Confirm sample order/ }).click()
   if (project.name === 'phone') await page.getByRole('button', { name: /View receipt/ }).click()
   await expect(page.getByRole('heading', { name: 'Your receipt' })).toBeVisible()
   const tear = page.getByRole('button', { name: 'Tear off' })

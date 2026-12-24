@@ -64,6 +64,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const dictation = useDictation()
   const readAloud = useReadAloud()
   const recording = dictation.phase !== 'idle'
+  const withTranscript = (text: string) => text ? [draft.trimEnd(), text].filter(Boolean).join(' ') : draft
 
   function startDraft(prompt: string) {
     dictation.cancel()
@@ -100,6 +101,11 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   useEffect(() => {
     if (tracked?.status === 'DELIVERED') setHasDelivered(true)
   }, [tracked?.status])
+
+  useEffect(() => {
+    const input = composer.current
+    if (input && dictation.transcript) input.scrollTop = input.scrollHeight
+  }, [dictation.transcript])
 
   useEffect(() => {
     if (sheetOpen && !sheet.current?.open) sheet.current?.showModal()
@@ -257,14 +263,14 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         </div>}
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (!recording && draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
-          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={draft} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
+          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={withTranscript(dictation.transcript)} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
           <button className="dictation-button" type="button" aria-label={recording ? 'Stop dictation' : 'Dictate message'} aria-pressed={recording}
             title="Dictate a message in Indian English" disabled={configured === null || busy || dictation.phase === 'finishing'}
             onClick={() => {
               readAloud.stop()
               dictation.toggle(transcript => {
-                const next = [draft.trimEnd(), transcript].filter(Boolean).join(' ')
+                const next = withTranscript(transcript)
                 if (next.length > 1600) return false
                 setDraft(next)
                 return true
