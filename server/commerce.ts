@@ -145,16 +145,25 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         nextOffset: rows.length > limit ? offset + limit : null,
       }
     },
-    async namedDishLocation(userId: string, name: string) {
-      const [user] = await db.select({ city: users.city, budgetPaise: users.budgetPaise }).from(users).where(eq(users.id, userId))
+    async namedDishLocation(userId: string, name: string, excludeAllergens: readonly string[] = []) {
+      const [user] = await db.select({ city: users.city, budgetPaise: users.budgetPaise, allergens: users.allergens })
+        .from(users).where(eq(users.id, userId))
       if (!user) return
       const terms = catalogueNameTerms(name)
       if (!terms.length) return
-      const listings = await db.selectDistinct({ city: restaurants.city, name: dishes.name }).from(dishes)
+      const listings = await db.selectDistinct({ city: restaurants.city, name: dishes.name, allergens: dishes.allergens }).from(dishes)
         .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
         .where(and(...terms.map(term => ilike(dishes.name, `%${term}%`))))
-      const locations = listings.filter(listing => matchesCatalogueName(listing.name, name))
-      if (locations.length) return { ...user, listed: locations.some(location => location.city === user.city) }
+      const matching = listings.filter(listing => matchesCatalogueName(listing.name, name))
+      if (!matching.length) return
+      const local = matching.filter(listing => listing.city === user.city)
+      const excluded = new Set([...user.allergens, ...excludeAllergens])
+      return {
+        city: user.city,
+        budgetPaise: user.budgetPaise,
+        listed: local.length > 0,
+        blockedByAllergens: local.length > 0 && local.every(listing => listing.allergens.some(allergen => excluded.has(allergen))),
+      }
     },
     async usualDish(userId: string) {
       const deliveredBy = new Date(clock().getTime() - deliverySeconds * 1000)

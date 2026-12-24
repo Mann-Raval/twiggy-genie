@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { asksForCartPreview, deliveryTimeAnswer, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
+import { asksForCartPreview, deliveryTimeAnswer, parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -60,4 +60,8 @@ test('dietary meals keep supported exclusions and checkout aliases request a pre
   assert(!asksForCartPreview('confirm'))
   assert.deepEqual(parseDessertOrder('a dessert under 150'), { max_total: 150, strict_budget: true })
   assert.equal(parseDessertOrder('a dessert under 150, no gluten'), null)
+  assert.deepEqual(parseNamedAdd('egg fried rice please'), parseNamedAdd('order egg fried rice'))
+  assert.deepEqual(parseNamedAdd('I want prawn curry'), parseNamedAdd('order prawn curry'))
+  assert.deepEqual(parseCuisineAllergy("Chinese food, I'm allergic to soya"), { cuisine: 'Chinese', allergen: 'soy' })
+  assert.equal(parseCuisineAllergy('chinese food, I am allergic to soy and sesame'), null)
 })

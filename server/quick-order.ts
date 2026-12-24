@@ -101,6 +101,13 @@ export function parseDietMealOrder(message: string) {
   }
 }
 
+export function parseCuisineAllergy(message: string) {
+  const match = /^(?:some )?([\p{L}]+(?: [\p{L}]+){0,2}) food,\s*(?:i am|i['’]m) allergic to ([\p{L}_ ]+)[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
+  const allergen = allergenSchema.safeParse(match?.[2])
+  if (!match || !allergen.success) return null
+  return { cuisine: match[1], allergen: allergen.data }
+}
+
 export function asksForCartPreview(message: string) {
   return /^(?:please )?(?:(?:review|preview|show) (?:my |the )?cart|order what(?:'|’)s in (?:my |the )?cart)[.!]?$/i.test(message.trim().replace(/\s+/g, ' '))
 }
@@ -123,6 +130,10 @@ export function parseNamedAdd(message: string) {
     .replace(/^(?:please )?make (?:it )?(\d{1,2}) (?=\p{L})/iu, 'order $1 ')
   const servings = /^(?:(?:please )?(add|order) )?(?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}?) for (one|two|three|four|five|\d{1,2})(?: people)?[.!]?$/iu.exec(normalized)
   if (servings) normalized = `${servings[1] ?? 'order'} ${quantityValue(servings[3])} ${servings[2]}`
+  else if (/^i (?:want|would like) /i.test(normalized)) normalized = normalized.replace(/^i (?:want|would like) /i, 'order ').replace(/,? please[.!]?$/i, '')
+  else if (!/^(?:please )?(?:add|order) /i.test(normalized) && / please[.!]?$/i.test(normalized)) {
+    normalized = 'order ' + normalized.replace(/,? please[.!]?$/i, '')
+  }
   const match = /^(?:please )?(add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(normalized)
   if (!match) return null
   const quantity = Number(match[2] ?? 1)

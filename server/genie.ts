@@ -9,7 +9,7 @@ import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
-  parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
+  parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
   requestedQuantity, requestedTimeChange, requestedVariant,
 } from './quick-order'
 
@@ -116,6 +116,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id : affirm.test(input.text))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
         messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }]
+        const chatAllergens = [...new Set(messages.flatMap(message => {
+          const allergy = message.role === 'user' ? parseCuisineAllergy(message.text) : null
+          return allergy ? [allergy.allergen] : []
+        }))]
+        function withChatAllergens(filters: Args) {
+          if (!chatAllergens.length) return filters
+          const exclusions = Array.isArray(filters.exclude_allergens) ? filters.exclude_allergens : []
+          return { ...filters, exclude_allergens: [...new Set([...exclusions, ...chatAllergens])] }
+        }
         pending = null
         await save(userId, messages, null)
         acceptedMessages = messages
@@ -150,7 +159,22 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           return cart
         }
         async function showPreview(cart: ChatCart) {
-          const { data, failed } = await runTool('preview_order', { expected_version: cart.version })
+          let version = cart.version
+          if (cart.quote?.restaurantId && chatAllergens.some(allergen => !cart.constraints.excludeAllergens?.includes(allergen))) {
+            const line = cart.lines[0]
+            const edit = await runTool('add_to_cart', {
+              dish_id: line.dishId, operation: 'set', quantity: line.quantity, expected_version: version,
+              constraints: { exclude_allergens: chatAllergens },
+            })
+            if (edit.failed) {
+              text(edit.data.code === 'UNSAFE_DISH'
+                ? 'A cart item doesn’t match the allergen exclusions from this chat. Remove or replace it before checkout.'
+                : String(edit.data.error ?? 'I couldn’t verify your cart against the allergen exclusions from this chat.'))
+              return null
+            }
+            version = Number(edit.data.version)
+          }
+          const { data, failed } = await runTool('preview_order', { expected_version: version })
           if (failed) { text(String(data.error ?? 'Please review the cart.')); return null }
           const quote = toolPayloadQuote(data)
           const approval: PendingApproval = {
@@ -198,6 +222,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         } else {
           const cart = await readCart()
           const message = input.type === 'message' ? input.text : ''
+          const cuisineAllergy = parseCuisineAllergy(message)
           const quick = parseQuickOrder(message)
           const timeChange = requestedTimeChange(message)
           const etaAnswer = deliveryTimeAnswer(message)
@@ -233,8 +258,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 return { status: 'The app will present the current valid cart for review.' }
               }
               if (name === 'add_to_cart' && budget.approval) return { code: 'APPROVAL_PENDING' }
-              const edit = { ...args }
+              const edit = name === 'search_restaurants' || name === 'get_menu' ? withChatAllergens(args) : { ...args }
               if (name === 'add_to_cart') {
+                if (chatAllergens.length) edit.constraints = withChatAllergens((edit.constraints as Args | undefined) ?? {})
                 delete edit.budget_challenge
                 edit.request_id = randomUUID()
                 edit.expected_version = latestVersion
@@ -263,13 +289,24 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             return next
           }
           const dishName = timeChange ?? namedRequest?.query
-          const location = !quick && !meal && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName) : undefined
+          const location = !quick && !meal && !usualIntent && dishName ? await commerce.namedDishLocation(userId, dishName, chatAllergens) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
           const menuQuestion = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu)[.!?]?$/i.test(message)
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (menuQuestion && cart.quote?.restaurantId) {
+          if (cuisineAllergy) {
+            const search = await execute('search_restaurants', { cuisine: cuisineAllergy.cuisine, limit: 10 })
+            const venues = search.restaurants as SearchVenue[] | undefined
+            const allergen = cuisineAllergy.allergen.replaceAll('_', ' ')
+            if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue for your allergen exclusion.'))
+            else {
+              const suggestions = venues.slice(0, 3).map(venue => ({ dish: venue.matchingDishes[0], venue: venue.name })).filter(option => option.dish)
+              text(suggestions.length
+                ? `I found these options with no **${allergen}** listed that match your saved preferences. Cross-contact is unknown.\n\n${suggestions.map(({ dish, venue }) => `- **${dish.name}** at ${venue} · ${rupees(dish.pricePaise)}`).join('\n')}\n\nTell me which dish you’d like. Save ${allergen} in Profile to apply the exclusion across chats.`
+                : `I couldn’t find a ${cuisineAllergy.cuisine} dish that matches your saved preferences and excludes listed ${allergen}. Cross-contact is unknown. Save ${allergen} in Profile to apply the exclusion across chats.`)
+            }
+          } else if (menuQuestion && cart.quote?.restaurantId) {
             const { diet, excludeAllergens, maxEta } = cart.constraints
             const menu = await execute('get_menu', {
               restaurant_id: cart.quote.restaurantId, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
@@ -327,6 +364,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             }
           } else if (location && !location.listed) {
             text(`I couldn’t find ${dishName} listed in ${location.city}. Try another dish available in your city.`)
+          } else if (location?.blockedByAllergens && !timeChange) {
+            text(`I couldn’t add ${dishName}. The matching listings in ${location.city} contain an allergen you exclude. Your cart is unchanged.`)
           } else if (timeChange) {
             if (earlierOrder) text(`What maximum delivery time should I use for ${timeChange}?`)
             else text(`What quantity, budget and delivery time should I use to search for ${timeChange}?`)

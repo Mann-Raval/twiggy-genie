@@ -466,3 +466,49 @@ test('Genie fulfils named servings and budgeted desserts where the catalogue has
     assert((await turn({ type: 'approve', approvalId: preview.id }, user)).some(event => event.type === 'order'))
   }
 })
+
+test('Genie answers allergy requests without the model and applies chat allergies to checkout', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Supported allergy requests should not call the model')
+  })
+  for (const [city, allergen, request] of [
+    ['Chennai', 'shellfish', 'I want prawn curry'],
+    ['Chennai', 'egg', 'egg fried rice please'],
+    ['Delhi', 'egg', 'egg fried rice please'],
+    ['Mumbai', 'egg', 'egg fried rice please'],
+  ]) {
+    const user = await identity(500, { city, diet: 'nonveg', allergens: [allergen] })
+    const response = await message(request, user)
+    assertNoOrder(response)
+    assert.equal(approval(response), undefined)
+    assert(response.some(event => event.type === 'delta' && /allergen|couldn’t find/i.test(event.text)))
+    assert(response.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+  }
+
+  async function seedCart(city: string, dishId: string) {
+    const user = await identity(600, { city, diet: 'veg', allergens: [] })
+    const added = await fetch(host + '/cart/items', {
+      method: 'POST', headers: user, body: JSON.stringify({ dishId }),
+    })
+    assert.equal(added.status, 200)
+    const suggestions = await message('chinese food, I am allergic to soy', user)
+    assertNoOrder(suggestions)
+    assert.equal(approval(suggestions), undefined)
+    assert(suggestions.some(event => event.type === 'delta' && event.text.includes('Cross-contact is unknown')))
+    return user
+  }
+
+  const conflicting = await seedCart('Delhi', 'D0055')
+  const denied = await message('review my cart', conflicting)
+  assertNoOrder(denied)
+  assert.equal(approval(denied), undefined)
+  assert(denied.some(event => event.type === 'delta' && event.text.includes('Remove or replace it before checkout')))
+  assert(denied.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.dishId === 'D0055'))
+  assertNoOrder(await message('yes', conflicting))
+
+  const matching = await seedCart('Bengaluru', 'D2114')
+  const preview = await message('review my cart', matching)
+  assertNoOrder(preview)
+  assert.equal(approval(preview)?.quote?.lines[0].dishId, 'D2114')
+  assert(preview.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('soy')))
+})
