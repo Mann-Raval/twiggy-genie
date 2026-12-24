@@ -75,6 +75,31 @@ export function parseLightMealOrder(message: string) {
   return { diet: match[1].toLowerCase() === 'jain' ? 'jain' as const : 'veg' as const }
 }
 
+export function parseDietMealOrder(message: string) {
+  const normalized = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!]$/, '')
+  const match = /^(?:(?:please )?(?:order(?: me)?|get me) )?(?:an? )?(jain|vegetarian|veg) (?:food|meal|lunch|dinner)(?:,\s*| )(.+?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?$/.exec(normalized)
+  if (!match) return null
+  const [, diet, restrictions, amount] = match
+  const maxTotal = amount === undefined ? undefined : Number(amount)
+  if (maxTotal !== undefined && (maxTotal <= 0 || maxTotal > 100000)) return null
+  const exclusions = []
+  for (const restriction of restrictions.split(/,\s*| and /)) {
+    const name = /^(?:no|without) (.+)$/.exec(restriction)?.[1] ?? /^(.+?)[ -]free$/.exec(restriction)?.[1]
+    const allergen = allergenSchema.safeParse(name)
+    if (!allergen.success) return null
+    exclusions.push(allergen.data)
+  }
+  return {
+    diet: diet === 'jain' ? 'jain' as const : 'veg' as const,
+    exclude_allergens: [...new Set(exclusions)],
+    ...(maxTotal === undefined ? {} : { max_total: maxTotal, strict_budget: true as const }),
+  }
+}
+
+export function asksForCartPreview(message: string) {
+  return /^(?:please )?(?:(?:review|preview|show) (?:my |the )?cart|order what(?:'|’)s in (?:my |the )?cart)[.!]?$/i.test(message.trim().replace(/\s+/g, ' '))
+}
+
 export function parseMilderSwap(message: string) {
   const match = /^(?:please )?(?:swap|replace) (?:the )?(it|[\p{L}][\p{L}0-9 &()'-]{0,79}) (?:for|with) something less spicy[.!]?$/iu.exec(message.trim().replace(/\s+/g, ' '))
   return match?.[1].toLowerCase() ?? null

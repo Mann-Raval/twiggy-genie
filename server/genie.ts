@@ -8,8 +8,8 @@ import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
 import { conversations, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
 import {
-  asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
-  parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange, requestedVariant,
+  asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
+  parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange, requestedVariant,
 } from './quick-order'
 
 type Args = Record<string, unknown>
@@ -21,6 +21,7 @@ const menuBlockers = {
   diet: 'it conflicts with your saved diet',
 }
 const lightMealNames = /\b(?:idli|upma|poha|khichdi|salad)\b/i
+const mealNames = /\b(?:biryani|rice|dosa|idli|upma|poha|khichdi|salad|dal|thali|curry|noodles|pulao|chaat|vada|paneer|sambar|rajma|chole)\b/i
 export class GenieProviderError extends Error {
   constructor(readonly status?: number) { super('The model provider could not finish this reply.') }
 }
@@ -207,6 +208,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             ? { ...earlierOrder, constraints: { ...earlierOrder.constraints, max_eta_minutes: etaAnswer } } : null
           const namedRequest = revised ?? parseNamedAdd(message)
           const lightMeal = parseLightMealOrder(message)
+          const dietMeal = parseDietMealOrder(message)
+          const meal = lightMeal ?? dietMeal
           const milderSwap = parseMilderSwap(message)
           const moreSpice = asksForMoreSpice(message)
           const sizeAnswer = requestedVariant(message)
@@ -399,22 +402,27 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 }
               }
             }
-          } else if (lightMeal) {
+          } else if (meal) {
             if (cart.lines.length) {
-              text('Would you like to add a light meal from your current restaurant or change what’s in the cart?')
+              text('Would you like to add a meal from your current restaurant or change what’s in the cart?')
             } else {
-              const search = await execute('search_restaurants', { ...lightMeal, limit: 30 })
+              const search = await execute('search_restaurants', { ...meal, limit: 30 })
               const venues = search.restaurants as SearchVenue[] | undefined
+              const names = lightMeal ? lightMealNames : mealNames
               const match = venues?.flatMap(venue => venue.matchingDishes.filter(dish =>
-                lightMealNames.test(dish.name) && !/\((?:large|combo)\)$/i.test(dish.name))
+                names.test(dish.name) && (!lightMeal || !/\((?:large|combo)\)$/i.test(dish.name)))
                 .map(dish => ({ ...dish, restaurant: venue.name })))
                 .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
-              else if (!match) text('I couldn’t find a light meal that fits your preferences. Would you like me to search for other dishes?')
+              else if (!match) text(`I couldn’t find a ${lightMeal ? 'light meal' : 'meal'} that fits your preferences and budget. Your cart is unchanged.`)
               else {
-                const edit = await execute('add_to_cart', { dish_id: match.id, constraints: lightMeal })
-                if (changed) text(`I added ${match.name} from ${match.restaurant} for ${rupees(match.pricePaise)}. The menu doesn’t provide portion sizes or nutrition information.`)
-                else if (!budget.approval) text(String(edit.error ?? 'That dish could not be added.'))
+                const edit = await execute('add_to_cart', { dish_id: match.id, constraints: meal })
+                if (changed) {
+                  const details = dietMeal
+                    ? ` The menu doesn’t list ${dietMeal.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
+                    : ' The menu doesn’t provide portion sizes or nutrition information.'
+                  text(`I added ${match.name} from ${match.restaurant} for ${rupees(match.pricePaise)}.${details}`)
+                } else if (!budget.approval) text(cartEditError(edit, 'That dish could not be added.'))
               }
             }
           } else if (milderSwap || moreSpice) {
@@ -453,7 +461,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 }
               }
             }
-          } else if (/^(?:please )?(?:review|preview|show) (?:my |the )?cart[.!]?$/i.test(message)) {
+          } else if (asksForCartPreview(message)) {
             reviewRequested = true
           } else if (quantity !== null) {
             if (quantity === 0) text('Use “remove it” to take an item out of the cart, or give me a quantity from 1 to 99.')

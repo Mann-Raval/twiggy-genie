@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { deliveryTimeAnswer, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
+import { asksForCartPreview, deliveryTimeAnswer, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'
@@ -44,4 +44,16 @@ test('light meal and milder swap parsers leave extra requests to the model', () 
   assert.equal(parseLightMealOrder('Get me a light Jain lunch, no gluten'), null)
   assert.equal(parseMilderSwap('Swap the paneer for something less spicy'), 'paneer')
   assert.equal(parseMilderSwap('Swap it for something less spicy, no dairy'), null)
+})
+
+test('dietary meals keep supported exclusions and checkout aliases request a preview', () => {
+  assert.deepEqual(parseDietMealOrder('jain food, gluten free'), { diet: 'jain', exclude_allergens: ['gluten'] })
+  assert.deepEqual(parseDietMealOrder('a vegetarian dinner without dairy under 350'), {
+    diet: 'veg', exclude_allergens: ['dairy'], max_total: 350, strict_budget: true,
+  })
+  assert.equal(parseDietMealOrder('jain food, gluten free and extra onions'), null)
+  assert.equal(parseDietMealOrder('jain food without mushrooms'), null)
+  assert(asksForCartPreview('order what’s in cart'))
+  assert(asksForCartPreview("order what's in my cart"))
+  assert(!asksForCartPreview('confirm'))
 })
