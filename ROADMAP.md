@@ -41,10 +41,10 @@ Protect the complete ordering path, deployment, tests and walkthrough. Streaming
 
 ## Submission rehearsal
 
-The Render Blueprint is applied, and the hosted browser and MCP checks passed. The unauthenticated GitHub repository metadata request returned 404 during the release check. Confirm that the repository opens while signed out and that its creation timestamp meets the brief.
+The Render Blueprint is applied. The December 24 rehearsal verified the hosted SDK and Inspector flows, the live budget and checkout sequence, and a clean installation with the official seed. The GitHub repository is private until the planned submission-day visibility change.
 
 - [x] Verify the HTTPS website in a clean browser and the remote `/mcp` endpoint with the official SDK client and MCP Inspector.
-- [ ] Confirm public repository access and creation time against the brief. Save screenshots or a recording for the walkthrough.
-- [ ] README covers setup, dataset download, migrations, seed, simulator timing, test-token example, client configuration, tool examples, measured results, limitations and demo steps.
-- [ ] CI runs type checks, unit tests and database/MCP integration tests. Check logs and public files for accidental personal data or credentials.
-- [ ] Explain why checkout authorization lives in a database transaction, show when Genie asks versus acts, and replay one real failed eval before and after its fix.
+- [ ] Confirm public repository access and creation time against the brief on submission day.
+- [x] README covers setup, dataset download, migrations, seed, simulator timing, test-token example, client configuration, tool examples, measured results, limitations and demo steps.
+- [x] Rehearse dependency installation, official dataset download, seed, build and tests from a clean copy. Check tracked files and history for common credential patterns.
+- [x] Prepare the [judge walkthrough](README.md#judge-walkthrough) with the confirmation transaction, examples of when Genie asks versus acts, and a measured before-and-after failure.

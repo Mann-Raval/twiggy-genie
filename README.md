@@ -2,7 +2,7 @@
 
 Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The browser offers a scripted demo and a separate live Genie chat that calls the same MCP tools when a model is configured.
 
-**Live deployment** · [Website](https://twiggy-genie-m0p4.onrender.com) · [Live chat](https://twiggy-genie-m0p4.onrender.com/?live=1) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
+**Live deployment** · [Website](https://twiggy-genie-m0p4.onrender.com) · [Live chat](https://twiggy-genie-m0p4.onrender.com/?live=1) · [Orders](https://twiggy-genie-m0p4.onrender.com/orders) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
 
 MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`. [Get a token and connect](#mcp-quickstart)
 
@@ -33,7 +33,7 @@ npm.cmd run smoke -- --url https://twiggy-genie-m0p4.onrender.com --chat --check
 
 The command checks the website and its built JavaScript, database health, bearer auth, eight MCP schemas, seeded search, a model reply, simulated checkout, tracking and preview replay. Omit `--chat` to avoid model quota use. Omit `--checkout` to skip simulated order placement.
 
-The public deployment passed these checks on commit `a7f3f98`. MCP Inspector independently listed all eight tools on the same HTTPS endpoint. A separate browser test signed up, verified the secure session cookie, added a matching dish from Live chat, waited for approval, then showed the receipt and a delivery status update. The original 40-intent evaluation results below are from the local benchmark.
+The December 24 submission rehearsal checked the hosted code at `06fd91a`. The SDK smoke test verified website and database health, authenticated tool discovery, simulated checkout, tracking and rejection of preview reuse. MCP Inspector 2.13.0 independently listed all eight hosted tools. The hosted Live Chat rehearsal verified the budget change, separate checkout approval and delivered order in Orders. Model-powered requests were exercised in the benchmark below.
 
 The Blueprint uses free instances for the hackathon. Render can take about a minute to wake an idle free web service, and its free PostgreSQL database expires after 30 days. Confirm the database remains active through judging. [Render free plan limitations](https://render.com/docs/free)
 
@@ -55,6 +55,19 @@ Budget edits and order placement require separate approvals. The model never rec
 
 Use the sun or moon button in the header to switch themes. Open an order on **Orders** to see its itemized receipt. In the guided demo, the receipt appears in the order slip. Pull the bottom handle or choose **Tear off**, then use **Feed again** to replay the effect. **Print receipt** opens the browser’s print view, where you can also save a PDF if your browser supports it.
 
+## Judge walkthrough
+
+Use a fresh Bengaluru account with a vegetarian diet, peanut exclusion and a ₹600 default budget.
+
+1. In **Live chat**, send “Order something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.” Open **Tool activity** and show the ₹272 cart preview. The restaurant’s menu lists no peanut for the selected dish. Cross-contact is unknown.
+2. Say “Make it two.” Approve the ₹544 budget change. Show the new preview with two portions. Approve that preview separately to place the simulated order.
+3. Open **Track order**. Show the delivery timeline and receipt on **Orders**. Back in Live Chat, **New chat** clears the current conversation while keeping the receipt in Orders.
+4. In MCP Inspector, list the eight tools. Explain that checkout binds the preview to the user, cart version, profile and total. The database transaction consumes it once. Reusing a confirmation fails. A total above ₹2,000 requires one more explicit approval.
+
+For a before-and-after example, use case 9 from the benchmark. The earlier build stopped before checkout preview on a gluten-free Jain request. The updated build looked up the dish using both restrictions, added ₹270 Millet Khichdi, and waited for approval. [Hosted dietary ordering rerun](#hosted-dietary-ordering-rerun)
+
+Genie asks when a required choice is missing. “Make it two” with an empty cart asks which dish to change. A request for a named dish with multiple eligible sizes asks for a size. When the user delegates the dish choice and the catalogue has an eligible match, Genie can add it to the cart and show the preview.
+
 ## Evaluation identity
 
 ```http
@@ -68,12 +81,13 @@ Every successful request creates a fresh user and returns `{"token":"..."}`. Set
 
 ## MCP quickstart
 
-Run the seed and start the API. Use a client that supports **Streamable HTTP** and custom headers. Point it at `http://localhost:3000/mcp` locally or the deployed HTTPS URL. Add the bearer header from the token endpoint. The server handles stateless POST requests. Use the MCP Inspector proxy or a server-side client to connect.
+Use a client that supports **Streamable HTTP** and custom headers. The server handles stateless POST requests. This example connects MCP Inspector to the hosted service. For a local check, seed and start the API, then set `$twiggyBase` to `http://localhost:3000`.
 
 ```powershell
+$twiggyBase = 'https://twiggy-genie-m0p4.onrender.com'
 $twiggyProfile = @{ diet = 'veg'; allergens = @('peanut'); city = 'Bengaluru'; budget = 600 } | ConvertTo-Json -Compress
-$twiggyToken = (Invoke-RestMethod http://localhost:3000/api/eval/token -Method Post -ContentType 'application/json' -Body $twiggyProfile).token
-npx.cmd -y @modelcontextprotocol/inspector --cli http://localhost:3000/mcp --transport http --method tools/list --header "Authorization: Bearer $twiggyToken"
+$twiggyToken = (Invoke-RestMethod "$twiggyBase/api/eval/token" -Method Post -ContentType 'application/json' -Body $twiggyProfile).token
+npx.cmd -y @modelcontextprotocol/inspector@2.13.0 --cli "$twiggyBase/mcp" --transport http --method tools/list --header "Authorization: Bearer $twiggyToken"
 ```
 
 The Inspector should list eight tools with input and output schemas. Keep the token out of screenshots and shared configuration. See the [official SDK server guide](https://ts.sdk.modelcontextprotocol.io/server) for transport details.
@@ -203,6 +217,24 @@ npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --cases 8,13,15
 | Dessert under ₹150 | 2/4 | No eligible dessert under ₹150 with the saved profile in Mumbai or Hyderabad |
 
 All nine conversations completed, with zero observed constraint violations and no model calls. The mean latency was 1.38 seconds, p95 was 3.19 seconds, and the mean tool count was 6.78. The four unavailable requests remain failures under the original fulfillment criteria. The run did not repeat the other 31 intents.
+
+#### Submission rehearsal benchmark
+
+The December 24, 2026 submission rehearsal replayed all 40 original intents against Render at `06fd91a`, with one case at a time and at least 7.5 seconds between starts. The evaluator used the same model and pricing inputs as the previous full run and followed Genie’s structured portion choices when offered.
+
+| Metric | Submission rehearsal |
+|---|---:|
+| Task success | 30/40 (75%) |
+| Completed / interrupted conversations | 34 / 6 |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls per attempt | 5.55 |
+| Mean / p95 elapsed time | 5.89 s / 25.89 s |
+| Estimated metered subtotal | $0.01629 across 8 cases |
+| Total run cost | Unavailable |
+
+The four catalogue-limited biryani and dessert cases still ended without checkout. All six interrupted cases count as failures. Two had source references that could not exercise their intended checks, and the other four were free-form allergen requests. Separate backend regressions cover listed-allergen blocking, the high-value confirmation and catalogue prompt injection.
+
+The clean setup rehearsal downloaded the official dataset, seeded 120 restaurants and 3,000 dishes, and passed 25 backend and 16 browser tests. It uncovered and fixed a local Orders-page file-serving issue when the project path included a hidden directory.
 
 #### Hosted ordering walkthrough
 
