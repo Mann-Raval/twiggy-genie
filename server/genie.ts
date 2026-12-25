@@ -6,6 +6,7 @@ import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
 import { hinglishRequest } from './hinglish'
+import { mealTime } from './meal-time'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
 import { conversations, users, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
@@ -21,6 +22,8 @@ type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
 const cityNames = cities.join('|') + '|Bangalore'
 const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])|\\b(${cityNames}) (?:mein|me)\\b`, 'gi')
 const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu|what(?:s| is) in (?:the )?menu(?: what can i order(?: now)?)?|what can i order(?: now)?)$/i
+const timeSuggestionRequest = /^(?:what should i eat now|suggest (?:a meal|something to eat) (?:right )?now)$/i
+const timeOrderRequest = /^order a meal for this time$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
 
@@ -347,11 +350,35 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const constraints = quick ?? named?.constraints
           const browseText = message.replace(/['’]/g, '').replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim()
           const menuQuestion = nearbyMenuRequest.test(browseText)
+          const timedOrder = timeOrderRequest.test(browseText)
+          const timedSuggestion = timedOrder || timeSuggestionRequest.test(browseText)
           const allMenus = fullMenusRequest.test(browseText)
           const previousReply = messages.at(-2)
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (cuisineAllergy) {
+          if (timedSuggestion) {
+            if (timedOrder && cart.lines.length) {
+              text('Your cart already has items. Say “review my cart” to see the current selection before choosing another meal.')
+            } else {
+              const period = mealTime(clock())
+              const search = await execute('search_restaurants', { limit: 30 })
+              const venues = search.restaurants as SearchVenue[] | undefined
+              const suggestions = venues?.flatMap(venue => {
+                const dish = venue.matchingDishes.find(item => period.dishes.test(item.name))
+                return dish ? [{ ...dish, restaurant: venue.name }] : []
+              }).slice(0, 3)
+              const first = suggestions?.[0]
+              if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue right now.'))
+              else if (!first || !suggestions) text(`I couldn’t find a ${period.label} option in ${city} that fits your profile and budget. Ask “What can I order now?” for other choices.`)
+              else if (timedOrder) {
+                const edit = await execute('add_to_cart', { dish_id: first.id })
+                if (changed) text(`I added **${first.name}** from ${first.restaurant} for ${rupees(first.pricePaise)}.`)
+                else if (!budget.approval) text(cartEditError(edit, 'That meal could not be added.'))
+              } else {
+                text(`Here are ${period.label} options in **${city}**, based on India time:\n\n${suggestions.map(dish => `${menuLine(dish)} · ${dish.restaurant}`).join('\n')}\n\nTell me which dish you’d like, or say “Order a meal for this time” and I’ll pick one for you to review.`)
+              }
+            }
+          } else if (cuisineAllergy) {
             const search = await execute('search_restaurants', { cuisine: cuisineAllergy.cuisine, limit: 10 })
             const venues = search.restaurants as SearchVenue[] | undefined
             const allergen = cuisineAllergy.allergen.replaceAll('_', ' ')

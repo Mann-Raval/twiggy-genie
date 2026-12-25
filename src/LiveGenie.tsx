@@ -257,6 +257,9 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">
+        {!messages.length && <div className="meal-examples">
+          <button type="button" disabled={busy || configured === null} onClick={() => startDraft('What should I eat now?')}>Suggest a meal for now</button>
+        </div>}
         {(messages.length > 0 || (hasDelivered && cart && !cartCount)) && <div className="meal-examples chat-actions">
           {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
           {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {

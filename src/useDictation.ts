@@ -26,6 +26,8 @@ const errors: Record<string, string> = {
   'audio-capture': 'No microphone is available. You can still type your message.',
   'no-speech': 'No speech detected. Try again or type your message.',
 }
+const pauseMs = 2500
+const initialSilenceMs = 6500
 
 export function useDictation() {
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'finishing'>('idle')
@@ -73,7 +75,7 @@ export function useDictation() {
       recognition.continuous = true
       let latest = ''
       let finalized = ''
-      let speaking = false
+      let lastSpeechActivity = 0
       let stopping = false
       const isCurrent = () => active.current?.recognition === recognition
       function finish(text: string, error?: string) {
@@ -97,7 +99,7 @@ export function useDictation() {
         timer.current = window.setTimeout(() => {
           finish(latest)
           recognition.abort()
-        }, 1500)
+        }, 500)
         recognition.stop()
       }
       function waitForSilence(ms: number) {
@@ -105,30 +107,35 @@ export function useDictation() {
         window.clearTimeout(timer.current)
         timer.current = window.setTimeout(stop, ms)
       }
+      function noteSpeechActivity() {
+        lastSpeechActivity = performance.now()
+        waitForSilence(latest ? pauseMs : initialSilenceMs)
+      }
       active.current = { recognition, stop }
       recognition.onstart = () => {
         if (!isCurrent()) return
         setPhase('listening')
         setStatus('Listening… pause to review or press Send.')
-        waitForSilence(6500)
+        noteSpeechActivity()
       }
       recognition.onspeechstart = () => {
         if (!isCurrent() || stopping) return
-        speaking = true
-        window.clearTimeout(timer.current)
+        noteSpeechActivity()
       }
       recognition.onspeechend = () => {
-        speaking = false
-        waitForSilence(2500)
+        waitForSilence(Math.max(0, pauseMs - (performance.now() - lastSpeechActivity)))
       }
       recognition.onresult = event => {
         if (!isCurrent()) return
         const results = Array.from(event.results)
         const text = (parts: typeof results) => parts.map(result => result[0]?.transcript.trim()).filter(Boolean).join(' ')
-        latest = text(results)
+        const recognized = text(results)
         finalized = text(results.filter(result => result.isFinal))
-        setTranscript(latest)
-        if (!speaking) waitForSilence(2500)
+        if (recognized !== latest) {
+          latest = recognized
+          setTranscript(latest)
+          if (latest) noteSpeechActivity()
+        }
       }
       recognition.onerror = event => {
         finish(finalized, errors[event.error] ?? 'Voice input is unavailable right now. You can still type your message.')

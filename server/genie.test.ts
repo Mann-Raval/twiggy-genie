@@ -490,6 +490,25 @@ test('Genie uses the actual saved exclusions and handles a budgeted Hinglish des
   assert(!dish.allergens.some(tag => ['gluten', 'shellfish', 'tree_nut'].includes(tag)))
 })
 
+test('Genie suggests meals for India time and waits for a request before editing the cart', async t => {
+  const { message, approval, assertNoOrder, advance } = await startGenie(t, async () => {
+    assert.fail('Time-of-day recommendations should use the catalogue without the model')
+  })
+  advance(Date.parse('2026-12-25T03:00:00.000Z') - Date.now())
+  const morning = await message('What should I eat now?')
+  assert(morning.some(event => event.type === 'delta' && event.text.includes('breakfast options in **Bengaluru**')))
+  assert(morning.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+  assert.equal(approval(morning), undefined)
+  const order = await message('Order a meal for this time')
+  assertNoOrder(order)
+  assert(approval(order)?.quote?.lines.length)
+  advance(12 * 60 * 60 * 1000)
+  const evening = await message('What should I eat now?')
+  assert(evening.some(event => event.type === 'delta' && event.text.includes('dinner options in **Bengaluru**')))
+  assert(evening.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 1))
+  assertNoOrder(evening)
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

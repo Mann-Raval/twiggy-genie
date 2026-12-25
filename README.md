@@ -12,7 +12,8 @@ MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`.
 | --- | --- |
 | Core | Signup, delivery profile, seeded catalogue and ETA, carts, checkout, cancellation, simulated tracking, eight authenticated MCP tools, and the evaluation runner |
 | Genie | Streaming chat and tool trace, multi-turn cart edits, portion choices, order memory, live tracking, voice input and reply playback, and common Roman Hinglish commands |
-| Optional extensions | Group carts and time or weather suggestions remain open |
+| Context | Live meal suggestions by time of day in India |
+| Optional extensions | Group carts and weather suggestions remain open |
 
 ## Run locally
 
@@ -74,6 +75,10 @@ Use a browser with speech recognition on HTTPS or localhost. Availability, accur
 In Live Chat, try “Menu dikhao,” “Cart dikhao,” or “Kuch spicy veg ₹300 ke andar, 30 minute mein, bina moongfali.” After a matching preview, “Isko do kar do” requests two portions. If the total goes above the original limit, “Haan” approves only the budget change. Confirm the new checkout preview separately. These phrases use the same MCP tools and safeguards as the English flow. Free-form Hinglish uses the configured model.
 
 For a dessert request, try “Mujhe kuchh sweet khana hai to kuchh order kar do ₹300 mein.” Genie searches the saved city for a dessert within ₹300 and opens a preview when it finds one. In Profile, peanut and tree nut are separate catalogue exclusions. If your address ends with a supported city, it must match the City field.
+
+### Meal suggestions by time
+
+In Live Chat, select **Suggest a meal for now**, then send the draft. Genie uses India time to suggest a breakfast, lunch, snack, dinner, or late-night option from the catalogue in your saved city. It applies your profile and budget. Suggestions leave the cart as it is. Say **Order a meal for this time** to let Genie choose an eligible dish for an empty cart and show a checkout preview.
 
 ## Judge walkthrough
 

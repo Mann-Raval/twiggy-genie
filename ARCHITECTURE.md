@@ -93,6 +93,8 @@ Browser dictation writes to the editable chat composer. Only Send passes the tex
 
 Menu browsing uses `search_restaurants` and `get_menu` directly. A nearby list shows up to three restaurants and keeps their catalogue IDs with the reply. A full-menu follow-up reads those restaurants again with the current user restrictions. Both turns are read-only and can run without the model.
 
+Time-of-day suggestions use the server clock in `Asia/Kolkata` and dish-name cues to rank items from the authenticated catalogue search. An explicit request to choose one uses the existing cart edit and checkout preview. The feature uses the seeded availability flag.
+
 Common Roman Hinglish commands map to the same typed intent paths as their English equivalents. The constrained spicy-order phrase carries the diet, peanut exclusion, price cap and delivery window into the existing parser. The chat keeps the original wording. Additional clauses go to the planner with their original text, and only an exact affirmation can approve an outstanding action.
 
 The authenticated profile supplies the delivery city to Genie, the model, and the shared commerce rules. Named requests for another supported delivery city direct the user to Profile. Saving a city change clears the conversation and its menu references. The cart and order history stay with the account. Checkout rejects previews tied to the previous profile revision, and an out-of-city cart item cannot be purchased.

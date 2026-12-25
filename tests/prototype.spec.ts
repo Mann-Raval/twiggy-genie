@@ -119,7 +119,6 @@ test('voice pauses leave a draft, Send stops the mic, and completed replies can 
     class Recognition {
       onstart?: () => void
       onspeechstart?: () => void
-      onspeechend?: () => void
       onend?: () => void
       onerror?: (event: { error: string }) => void
       onresult?: (event: { results: ({ transcript: string }[] & { isFinal: boolean })[] }) => void
@@ -131,9 +130,10 @@ test('voice pauses leave a draft, Send stops the mic, and completed replies can 
         }
         this.onspeechstart?.()
         this.onresult?.({ results: [Object.assign([{ transcript: phrases[0] === 'yes' ? 'yes' : 'order lemon' }], { isFinal: false })] })
-        if (phrases[0] !== 'yes') this.onspeechend?.()
+        document.documentElement.dataset.lastVoiceActivity = String(performance.now())
       }
       stop() {
+        document.documentElement.dataset.voiceStopDelay = String(performance.now() - Number(document.documentElement.dataset.lastVoiceActivity))
         this.onresult?.({ results: [Object.assign([{ transcript: phrases.shift()! }], { isFinal: true })] })
         this.onend?.()
       }
@@ -180,6 +180,9 @@ test('voice pauses leave a draft, Send stops the mic, and completed replies can 
   await expect(send).toBeEnabled()
   expect(requests).toHaveLength(0)
   await expect(dictate).toBeVisible()
+  const stopDelay = Number(await page.locator('html').getAttribute('data-voice-stop-delay'))
+  expect(stopDelay).toBeGreaterThanOrEqual(2400)
+  expect(stopDelay).toBeLessThan(3100)
   await expect(composer).toHaveValue('order lemon rice')
   expect(requests).toHaveLength(0)
   await composer.fill('order lemon rice please')
@@ -217,6 +220,8 @@ test('the original spicy request fills the real cart and waits for checkout', as
   await page.getByRole('button', { name: 'Create account' }).click()
   const prompt = page.getByRole('textbox', { name: 'Message Genie' })
   await expect(prompt).toBeEnabled()
+  await page.getByRole('button', { name: 'Suggest a meal for now' }).click()
+  await expect(prompt).toHaveValue('What should I eat now?')
   await prompt.fill('Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.')
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByText(/I added .+spice level [45]\/5/)).toBeVisible()
