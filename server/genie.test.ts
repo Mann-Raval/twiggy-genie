@@ -490,6 +490,29 @@ test('Genie uses the actual saved exclusions and handles a budgeted Hinglish des
   assert(!dish.allergens.some(tag => ['gluten', 'shellfish', 'tree_nut'].includes(tag)))
 })
 
+test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('The named paneer and quantity phrases should not call the model')
+  })
+  const profile = { city: 'Delhi', diet: 'veg' }
+  const user = await identity(600, { ...profile, allergens: ['tree_nut'] })
+  const paneer = await message('Mere liye chilli paneer large order kar do', user)
+  assert.match(approval(paneer)?.quote?.lines[0].name ?? '', /Chilli Paneer \(Large\)/)
+  assertNoOrder(paneer)
+  const unclear = await message('Mere Liye abhi menu mein jo bhi hai use double Karke order kar do', user)
+  assert(unclear.some(event => event.type === 'delta' && event.text.includes('Which menu item')))
+  assert(unclear.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.quantity === 1))
+  assertNoOrder(unclear)
+  const doubled = await message('Cart double kar do', user)
+  assert.equal(approval(doubled)?.quote?.lines[0].quantity, 2)
+  assertNoOrder(doubled)
+  const excluded = await identity(600, { ...profile, allergens: ['dairy'] })
+  const blocked = await message('Mere liye chilli paneer large order kar do', excluded)
+  assert(blocked.some(event => event.type === 'delta' && event.text.includes('dairy (Profile)')))
+  assert.equal(approval(blocked), undefined)
+  assertNoOrder(blocked)
+})
+
 test('Genie treats peanut and tree nut as separate exclusions for Peanut Chikki', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('An explicit Chikki order should resolve through the catalogue')

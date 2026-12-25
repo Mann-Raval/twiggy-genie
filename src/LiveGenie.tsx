@@ -65,6 +65,8 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const readAloud = useReadAloud()
   const recording = dictation.phase !== 'idle'
   const withTranscript = (text: string) => text ? [draft.trimEnd(), text].filter(Boolean).join(' ') : draft
+  const composerText = withTranscript(dictation.transcript)
+  const canSend = configured !== null && !busy && composerText.trim().length > 0 && composerText.length <= 1600
 
   function startDraft(prompt: string) {
     dictation.cancel()
@@ -265,8 +267,8 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
           }}><Plus size={15} aria-hidden="true" /> New chat</button>}
         </div>}
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
-        <form className="composer" onSubmit={event => { event.preventDefault(); if (!recording && draft.trim()) void submit({ type: 'message', text: draft.trim() }) }}>
-          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={withTranscript(dictation.transcript)} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
+        <form className="composer" onSubmit={event => { event.preventDefault(); if (canSend) void submit({ type: 'message', text: composerText.trim() }) }}>
+          <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={composerText} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
             onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) { event.preventDefault(); event.currentTarget.form?.requestSubmit() } }} />
           <button className="dictation-button" type="button" aria-label={recording ? 'Stop dictation' : 'Dictate message'} aria-pressed={recording}
             title="Dictate a message in Indian English" disabled={configured === null || busy || dictation.phase === 'finishing'}
@@ -279,7 +281,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
                 return true
               })
             }}>{recording ? <Square size={17} /> : <Mic size={20} />}</button>
-          <button className="send" aria-label="Send message" disabled={configured === null || busy || recording || !draft.trim()}><ArrowUp size={23} /></button>
+          <button className="send" aria-label="Send message" disabled={!canSend}><ArrowUp size={23} /></button>
         </form>
         <p className="dictation-status" role="status">{dictation.status}</p>
       </footer>

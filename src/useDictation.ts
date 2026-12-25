@@ -5,6 +5,8 @@ type Recognition = {
   continuous: boolean
   interimResults: boolean
   onstart: (() => void) | null
+  onspeechstart: (() => void) | null
+  onspeechend: (() => void) | null
   onend: (() => void) | null
   onerror: ((event: { error: string }) => void) | null
   onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null
@@ -29,19 +31,22 @@ export function useDictation() {
   const [phase, setPhase] = useState<'idle' | 'starting' | 'listening' | 'finishing'>('idle')
   const [status, setStatus] = useState('')
   const [transcript, setTranscript] = useState('')
-  const active = useRef<Recognition | null>(null)
+  const active = useRef<{ recognition: Recognition; stop: () => void } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
   const Recognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition
 
   useEffect(() => () => {
     const session = active.current
     active.current = null
-    session?.abort()
+    window.clearTimeout(timer.current)
+    session?.recognition.abort()
   }, [])
 
   function cancel() {
     const session = active.current
     active.current = null
-    session?.abort()
+    window.clearTimeout(timer.current)
+    session?.recognition.abort()
     setPhase('idle')
     setStatus('')
     setTranscript('')
@@ -50,11 +55,7 @@ export function useDictation() {
   function toggle(accept: (transcript: string) => boolean) {
     if (active.current) {
       if (phase === 'starting') cancel()
-      else {
-        setPhase('finishing')
-        setStatus('Finishing transcription…')
-        active.current.stop()
-      }
+      else active.current.stop()
       return
     }
     if (!Recognition || !window.isSecureContext) {
@@ -72,10 +73,13 @@ export function useDictation() {
       recognition.continuous = true
       let latest = ''
       let finalized = ''
-      active.current = recognition
+      let speaking = false
+      let stopping = false
+      const isCurrent = () => active.current?.recognition === recognition
       function finish(text: string, error?: string) {
-        if (active.current !== recognition) return
+        if (!isCurrent()) return
         active.current = null
+        window.clearTimeout(timer.current)
         setPhase('idle')
         setTranscript('')
         if (text && !accept(text)) {
@@ -84,18 +88,47 @@ export function useDictation() {
           setStatus(error ?? (text ? 'Review the transcript, then send it.' : errors['no-speech']))
         }
       }
+      function stop() {
+        if (!isCurrent() || stopping) return
+        stopping = true
+        window.clearTimeout(timer.current)
+        setPhase('finishing')
+        setStatus('Finishing transcription…')
+        timer.current = window.setTimeout(() => {
+          finish(latest)
+          recognition.abort()
+        }, 1500)
+        recognition.stop()
+      }
+      function waitForSilence(ms: number) {
+        if (!isCurrent() || stopping) return
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(stop, ms)
+      }
+      active.current = { recognition, stop }
       recognition.onstart = () => {
-        if (active.current !== recognition) return
+        if (!isCurrent()) return
         setPhase('listening')
-        setStatus('Listening… tap Stop when you’re done.')
+        setStatus('Listening… pause to review or press Send.')
+        waitForSilence(6500)
+      }
+      recognition.onspeechstart = () => {
+        if (!isCurrent() || stopping) return
+        speaking = true
+        window.clearTimeout(timer.current)
+      }
+      recognition.onspeechend = () => {
+        speaking = false
+        waitForSilence(2500)
       }
       recognition.onresult = event => {
-        if (active.current !== recognition) return
+        if (!isCurrent()) return
         const results = Array.from(event.results)
         const text = (parts: typeof results) => parts.map(result => result[0]?.transcript.trim()).filter(Boolean).join(' ')
         latest = text(results)
         finalized = text(results.filter(result => result.isFinal))
         setTranscript(latest)
+        if (!speaking) waitForSilence(2500)
       }
       recognition.onerror = event => {
         finish(finalized, errors[event.error] ?? 'Voice input is unavailable right now. You can still type your message.')
@@ -103,7 +136,8 @@ export function useDictation() {
       recognition.onend = () => finish(latest)
       recognition.start()
     } catch {
-      if (active.current === session) active.current = null
+      if (active.current?.recognition === session) active.current = null
+      window.clearTimeout(timer.current)
       setPhase('idle')
       setStatus('Couldn’t start the microphone. You can still type your message.')
     }

@@ -113,11 +113,13 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await expect(menu.locator('strong').last()).toHaveText('Idli sambar')
 })
 
-test('voice drafts need Send, portion choices need review, and completed replies can be read aloud', async ({ page }) => {
+test('voice pauses leave a draft, Send stops the mic, and completed replies can be read aloud', async ({ page }) => {
   await page.addInitScript(() => {
     const phrases = ['order lemon rice', 'yes']
     class Recognition {
       onstart?: () => void
+      onspeechstart?: () => void
+      onspeechend?: () => void
       onend?: () => void
       onerror?: (event: { error: string }) => void
       onresult?: (event: { results: ({ transcript: string }[] & { isFinal: boolean })[] }) => void
@@ -127,13 +129,20 @@ test('voice drafts need Send, portion choices need review, and completed replies
           this.onerror?.({ error: 'not-allowed' })
           return
         }
+        this.onspeechstart?.()
         this.onresult?.({ results: [Object.assign([{ transcript: phrases[0] === 'yes' ? 'yes' : 'order lemon' }], { isFinal: false })] })
+        if (phrases[0] !== 'yes') this.onspeechend?.()
       }
       stop() {
         this.onresult?.({ results: [Object.assign([{ transcript: phrases.shift()! }], { isFinal: true })] })
         this.onend?.()
       }
-      abort() { this.onend?.() }
+      abort() {
+        phrases.shift()
+        document.documentElement.dataset.micAborted = 'true'
+        this.onresult?.({ results: [Object.assign([{ transcript: 'late transcript' }], { isFinal: true })] })
+        this.onend?.()
+      }
     }
     Object.defineProperty(window, 'SpeechRecognition', { value: Recognition })
     Object.defineProperty(window.speechSynthesis, 'getVoices', { value: () => [] })
@@ -152,10 +161,10 @@ test('voice drafts need Send, portion choices need review, and completed replies
     if (route.request().method() === 'GET') return route.fulfill({ json: { configured: true, messages: [], approval: null } })
     const input = route.request().postDataJSON()
     requests.push(input)
-    const text = input.text === 'large' ? 'Review your order for **₹228**.' : 'Which portion size would you like?'
+    const text = input.text === 'large' ? 'Review your order for **₹228**.' : input.text === 'yes' ? 'Order confirmed.' : 'Which portion size would you like?'
     const events = input.text === 'large'
       ? [{ type: 'approval', approval: { id, kind: 'checkout', totalPaise: 22800, expiresAt: '2099-01-01T00:00:00.000Z' } }]
-      : [{ type: 'choice', kind: 'portion', options: ['regular', 'large'] }]
+      : input.text === 'yes' ? [] : [{ type: 'choice', kind: 'portion', options: ['regular', 'large'] }]
     return route.fulfill({
       contentType: 'application/x-ndjson',
       body: [...events, { type: 'complete', messages: [{ role: 'user', text: input.text }, { role: 'assistant', text }] }]
@@ -168,9 +177,9 @@ test('voice drafts need Send, portion choices need review, and completed replies
   const send = page.getByRole('button', { name: 'Send message' })
   await dictate.click()
   await expect(composer).toHaveValue('order lemon')
-  await expect(send).toBeDisabled()
+  await expect(send).toBeEnabled()
   expect(requests).toHaveLength(0)
-  await page.getByRole('button', { name: 'Stop dictation' }).click()
+  await expect(dictate).toBeVisible()
   await expect(composer).toHaveValue('order lemon rice')
   expect(requests).toHaveLength(0)
   await composer.fill('order lemon rice please')
@@ -184,11 +193,14 @@ test('voice drafts need Send, portion choices need review, and completed replies
   await dictate.click()
   await expect(page.locator('html')).not.toHaveAttribute('data-spoken', /.+/)
   await expect(composer).toHaveValue('yes')
-  await expect(send).toBeDisabled()
-  await page.getByRole('button', { name: 'Stop dictation' }).click()
-  await expect(composer).toHaveValue('yes')
+  await expect(send).toBeEnabled()
   await expect(page.getByRole('button', { name: /Yes, place order/ })).toBeVisible()
   expect(requests).toHaveLength(2)
+  await send.click()
+  await expect(page.getByText('Order confirmed.', { exact: true })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-mic-aborted', 'true')
+  expect(requests.at(-1)).toEqual({ type: 'message', text: 'yes' })
+  await expect(composer).toHaveValue('')
   await dictate.click()
   await expect(page.getByText('Microphone access was denied.', { exact: false })).toBeVisible()
   await composer.fill('change to regular')

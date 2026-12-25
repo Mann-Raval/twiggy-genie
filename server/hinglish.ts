@@ -5,6 +5,8 @@ export function hinglishRequest(message: string): string | null {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
   if (/^(?:menu dikhao|menu mein kya hai|kya order kar sakta hoon|kya order kar sakti hoon)$/.test(value)) return 'show me the menu'
   if (/^(?:cart dikhao|cart mein kya hai)$/.test(value)) return 'review my cart'
+  if (/^(?:(?:mere liye )?(?:abhi )?)menu mein jo bhi hai u[sn]e double karke order kar do$/.test(value)) return 'double what is on the menu'
+  if (/^(?:cart mein jo(?: bhi)? hai use double (?:kar do|karke order kar do)|cart double kar do)$/.test(value)) return 'double my cart'
   if (/^haan(?: confirm karo)?$/.test(value)) return 'yes'
   if (/^(?:nahi|nahin|nahi chahiye)$/.test(value)) return 'no'
 
@@ -14,10 +16,12 @@ export function hinglishRequest(message: string): string | null {
   const dessert = /^(?:mujhe )?kuchh? (?:sweet|meetha|mithai|dessert)(?: khana hai)?(?:,? to)? (?:kuchh? )?order kar do ₹?\s*(\d+(?:\.\d{1,2})?) (?:mein|me)$/.exec(value)
   if (dessert) return `order a dessert up to ₹${dessert[1]}`
 
-  const chikki = /^(?:(?:mujhe|(?:to )?mere liye) )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(?:(badi|large|regular) )?((?:peanut |moongfali )?chikki) (?:order kar do|order karo|de do|chahiye)$/.exec(value)
-  if (chikki) {
-    const [, count, size, dish] = chikki
-    return ['order', count ? quantities[count] ?? count : '', size === 'badi' ? 'large' : size, dish.replace('moongfali', 'peanut')]
+  const named = /^(?:(?:mujhe|(?:to )?mere liye) )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(?:(badi|small|medium|large|regular|special) )?((?:peanut |moongfali )?chikki|chill?i paneer)(?: (small|medium|large|regular|special))? (?:order kar do|order karo|de do|chahiye)$/.exec(value)
+  if (named) {
+    const [, count, prefixSize, dish, suffixSize] = named
+    if (prefixSize && suffixSize) return null
+    const size = prefixSize ?? suffixSize
+    return ['order', count ? quantities[count] ?? count : '', size === 'badi' ? 'large' : size, dish.replace('moongfali', 'peanut').replace('chili paneer', 'chilli paneer')]
       .filter(Boolean).join(' ')
   }
 

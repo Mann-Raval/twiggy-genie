@@ -291,7 +291,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const milderSwap = parseMilderSwap(message)
           const moreSpice = asksForMoreSpice(message)
           const sizeAnswer = requestedVariant(message)
-          const quantity = requestedQuantity(message)
+          const doubleCart = /^double (?:my|the) cart[.!]?$/i.test(message)
+          const quantity = doubleCart ? (cart.lines[0]?.quantity ?? 1) * 2 : requestedQuantity(message)
           const usualIntent = usualRequest.exec(message.replace(/\s+/g, ' '))
           let changed = false
           let reviewRequested = false
@@ -616,9 +617,12 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             }
           } else if (asksForCartPreview(message)) {
             reviewRequested = true
+          } else if (message === 'double what is on the menu') {
+            text('Which menu item should I order two of, or did you mean to double what’s already in your cart?')
           } else if (quantity !== null) {
             if (quantity === 0) text('Use “remove it” to take an item out of the cart, or give me a quantity from 1 to 99.')
             else if (cart.lines.length !== 1) text('Which dish would you like to change?')
+            else if (quantity > 99) text('Choose a quantity between 1 and 99.')
             else {
               const edit = await execute('add_to_cart', { dish_id: cart.lines[0].dishId, operation: 'set', quantity })
               if (changed) text(`Updated your cart to ${quantity}.`)
