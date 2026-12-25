@@ -471,6 +471,25 @@ test('Genie fulfils named servings and budgeted desserts where the catalogue has
   }
 })
 
+test('Genie uses the actual saved exclusions and handles a budgeted Hinglish dessert request', async t => {
+  const { identity, message, approval, assertNoOrder, database } = await startGenie(t, async ({ messages, savedProfile, chatAllergens, text }) => {
+    assert.match(messages.at(-1)?.text ?? '', /unclear dish/)
+    assert.deepEqual(savedProfile, { diet: 'veg', allergens: ['gluten', 'shellfish', 'tree_nut'] })
+    assert.deepEqual(chatAllergens, [])
+    text('Which dish would you like?')
+  })
+  const user = await identity(600, { city: 'Delhi', diet: 'veg', allergens: ['gluten', 'shellfish', 'tree_nut'] })
+  const unclear = await message('Could you help with this unclear dish request?', user)
+  assert(unclear.some(event => event.type === 'delta' && event.text === 'Which dish would you like?'))
+  const response = await message('mujhe kuchh sweet khana hai To Kuchh order kar do ₹300 mein', user)
+  assertNoOrder(response)
+  const preview = approval(response)
+  assert(preview?.quote && preview.totalPaise <= 30000)
+  const [dish] = await database.db.select().from(dishes).where(eq(dishes.id, preview.quote.lines[0].dishId))
+  assert.equal(dish.vegType, 'veg')
+  assert(!dish.allergens.some(tag => ['gluten', 'shellfish', 'tree_nut'].includes(tag)))
+})
+
 test('Genie answers allergy requests without the model and applies chat allergies to checkout', async t => {
   const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('Supported allergy requests should not call the model')

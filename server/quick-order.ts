@@ -113,10 +113,10 @@ export function asksForCartPreview(message: string) {
 }
 
 export function parseDessertOrder(message: string) {
-  const match = /^(?:(?:please )?(?:order(?: me)?|get me|add) )?(?:a )?dessert under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?[.!]?$/i.exec(message.trim().replace(/\s+/g, ' '))
+  const match = /^(?:(?:please )?(?:order(?: me)?|get me|add) )?(?:a )?dessert (under|up to)\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?[.!]?$/i.exec(message.trim().replace(/\s+/g, ' '))
   if (!match) return null
-  const max_total = Number(match[1])
-  return max_total > 0 && max_total <= 100000 ? { max_total, strict_budget: true as const } : null
+  const max_total = Number(match[2])
+  return max_total > 0 && max_total <= 100000 ? { max_total, strict_budget: match[1].toLowerCase() === 'under' } : null
 }
 
 export function parseMilderSwap(message: string) {

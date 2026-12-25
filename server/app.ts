@@ -5,7 +5,7 @@ import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
 import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { addressProfileSchema, profileSchema } from '../shared/profile'
+import { addressCityMismatch, addressProfileSchema, profileSchema } from '../shared/profile'
 import type { Database } from './db'
 import { conversations, credentials, orders, users } from './schema'
 import { CommerceError, createCommerce } from './commerce'
@@ -69,6 +69,8 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   app.post('/api/auth/signup', authLimit, async (req, res) => {
     const input = loginSchema.merge(addressProfileSchema).safeParse(req.body)
     if (!input.success) return res.status(400).json({ error: 'Enter a valid email, password (12+ characters) and delivery profile.' })
+    const mismatch = addressCityMismatch(input.data.address, input.data.city)
+    if (mismatch) return res.status(400).json({ error: mismatch })
     const { password, budget, ...fields } = input.data
     const [user] = await db.insert(users).values({
       ...fields, budgetPaise: Math.round(budget * 100), passwordHash: await hash(password),
@@ -110,6 +112,8 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     if (!actor) return res.status(401).json({ error: 'Sign in to edit your profile.' })
     const input = addressProfileSchema.safeParse(req.body)
     if (!input.success) return res.status(400).json({ error: 'Enter a valid delivery profile.' })
+    const mismatch = addressCityMismatch(input.data.address, input.data.city)
+    if (mismatch) return res.status(400).json({ error: mismatch })
     const { budget, deliveryPoint, ...fields } = input.data
     const user = await genie.updateProfile(actor.user.id, () => db.transaction(async tx => {
       const [previous] = await tx.select({ city: users.city }).from(users).where(eq(users.id, actor.user.id)).for('update')

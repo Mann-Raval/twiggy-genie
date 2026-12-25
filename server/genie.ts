@@ -49,6 +49,8 @@ export type GenieTool = { name: string; description?: string; inputSchema: Args 
 export type GeniePlanner = (context: {
   messages: ChatMessage[]
   city: string
+  savedProfile: { diet: string; allergens: string[] }
+  chatAllergens: string[]
   tools: GenieTool[]
   cart: ChatCart
   execute: (name: string, args: Args) => Promise<Args>
@@ -139,7 +141,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       const client = new Client({ name: 'twiggy-web-genie', version: '0.4.0' })
       let acceptedMessages: ChatMessage[] | undefined
       try {
-        const [profile] = await db.select({ city: users.city }).from(users).where(eq(users.id, userId))
+        const [profile] = await db.select({ city: users.city, diet: users.diet, allergens: users.allergens }).from(users).where(eq(users.id, userId))
         if (!profile) throw new CommerceError(401, 'UNAUTHENTICATED', 'The delivery profile is unavailable.')
         const { city } = profile
         let { messages, pending } = await state(userId, city)
@@ -553,7 +555,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 .sort((a, b) => b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue. Try again in a moment.'))
               else if (!match) text(dessert
-                ? `I couldn’t find a dessert under ${rupees(dessert.max_total * 100)} in your city that matches your saved preferences. Your cart is unchanged.`
+                ? `I couldn’t find a dessert ${dessert.strict_budget ? 'under' : 'within'} ${rupees(dessert.max_total * 100)} in your city that matches your saved preferences. Your cart is unchanged.`
                 : `I couldn’t find a ${lightMeal ? 'light meal' : 'meal'} that fits your preferences and budget. Your cart is unchanged.`)
               else {
                 const edit = await execute('add_to_cart', { dish_id: match.id, constraints: meal })
@@ -618,7 +620,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const deadline = AbortSignal.timeout(25000)
             modelSignal = AbortSignal.any([signal, deadline])
             try {
-              await planner({ city, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
+              await planner({ city, savedProfile: { diet: profile.diet, allergens: profile.allergens }, chatAllergens, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
               })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
               if (deadline.aborted) throw new GenieModelTimeout()

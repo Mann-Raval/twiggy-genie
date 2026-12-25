@@ -2,6 +2,7 @@ import { and, desc, eq, ilike, inArray, isNull, lte } from 'drizzle-orm'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import { catalogueNameTerms, matchesCatalogueName } from '../shared/commerce'
+import { addressCityMismatch } from '../shared/profile'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
 import type { Database } from './db'
 import { budgetApprovals, carts, dishes, editReceipts, orders, previews, restaurants, users } from './schema'
@@ -97,6 +98,8 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
 
   async function quote(tx: Transaction, user: User, cart: Cart, checkBudget = true): Promise<Quote> {
     if (!cart.lines.length) return emptyQuote
+    const mismatch = addressCityMismatch(user.address, user.city)
+    if (mismatch) throw new CommerceError(409, 'ADDRESS_CITY_MISMATCH', mismatch)
     const catalogue = await tx.select({ dish: dishes, restaurant: restaurants }).from(dishes)
       .innerJoin(restaurants, eq(restaurants.id, dishes.restaurantId))
       .where(inArray(dishes.id, cart.lines.map(line => line.dishId))).for('share')

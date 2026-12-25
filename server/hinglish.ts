@@ -11,6 +11,9 @@ export function hinglishRequest(message: string): string | null {
   const quantity = /^(?:isko )?(ek|do|teen|chaar|paanch|\d{1,2}) kar do$/.exec(value)
   if (quantity) return `make it ${quantities[quantity[1]] ?? quantity[1]}`
 
+  const dessert = /^(?:mujhe )?kuchh? (?:sweet|meetha|mithai|dessert)(?: khana hai)?(?:,? to)? (?:kuchh? )?order kar do ₹?\s*(\d+(?:\.\d{1,2})?) (?:mein|me)$/.exec(value)
+  if (dessert) return `order a dessert up to ₹${dessert[1]}`
+
   const spicy = /^kuch (?:spicy|teekha) (veg|vegetarian|jain)(?: khana)?(?:,? )₹?\s*(\d+(?:\.\d{1,2})?)(?: rupees)? ke andar,? (\d+) min(?:ute)?s? (?:mein|me),? bina (?:moongfali|mungfali|peanuts?)(?: order karo)?$/.exec(value)
   if (spicy) return `something spicy under ₹${spicy[2]} in ${spicy[3]} minutes. ${spicy[1]}, no peanuts.`
 

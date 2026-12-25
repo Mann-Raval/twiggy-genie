@@ -73,6 +73,8 @@ Use a browser with speech recognition on HTTPS or localhost. Availability, accur
 
 In Live Chat, try “Menu dikhao,” “Cart dikhao,” or “Kuch spicy veg ₹300 ke andar, 30 minute mein, bina moongfali.” After a matching preview, “Isko do kar do” requests two portions. If the total goes above the original limit, “Haan” approves only the budget change. Confirm the new checkout preview separately. These phrases use the same MCP tools and safeguards as the English flow. Free-form Hinglish uses the configured model.
 
+For a dessert request, try “Mujhe kuchh sweet khana hai to kuchh order kar do ₹300 mein.” Genie searches the saved city for a dessert within ₹300 and opens a preview when it finds one. In Profile, peanut and tree nut are separate catalogue exclusions. If your address ends with a supported city, it must match the City field.
+
 ## Judge walkthrough
 
 In an incognito window, open **Live chat**, choose **Create an account**, and use a new test email, a password of at least 12 characters, and a sample delivery address. Select Bengaluru, vegetarian, peanut exclusion and a ₹600 default budget. Each reviewer can create a separate browser login. For automated tests and MCP Inspector, use the [fresh evaluation token endpoint](#evaluation-identity).

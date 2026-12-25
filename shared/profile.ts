@@ -2,6 +2,14 @@ import { z } from 'zod'
 
 export const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const
 export const diets = ['veg', 'jain', 'eggetarian', 'nonveg'] as const
+const addressCitySuffix = new RegExp(`\\b(${cities.join('|')}|Bangalore)(?:[ ,]+\\d{6})?(?:[ ,]+India)?[ ,]*$`, 'i')
+
+export function addressCityMismatch(address: string | null, city: string) {
+  const label = address?.match(addressCitySuffix)?.[1].toLowerCase()
+  if (!label) return null
+  const addressCity = cities.find(name => name.toLowerCase() === label) ?? 'Bengaluru'
+  return addressCity === city ? null : `Your address ends in ${addressCity}, but your delivery city is ${city}. Update the address or city in Profile.`
+}
 export const allergens = ['dairy', 'egg', 'gluten', 'peanut', 'shellfish', 'soy', 'tree_nut'] as const
 const allergenAliases = {
   peanuts: 'peanut', 'tree nuts': 'tree_nut', 'tree nut': 'tree_nut', tree_nuts: 'tree_nut',

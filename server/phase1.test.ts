@@ -68,6 +68,13 @@ test('Phase 1 catalogue, fresh bearer identities and browser profile isolation',
     }
     const first = await signup('first@example.test', 'Test address 1')
     const second = await signup('second@example.test', 'Test address 2')
+    const mismatch = { ...profile, city: 'Delhi', address: 'Test address, Bangalore 560001, India' }
+    const badSignup = await mutate('/api/auth/signup', { ...mismatch, email: 'mismatch@example.test', password })
+    assert.equal(badSignup.status, 400)
+    assert.match((await badSignup.json()).error, /Bengaluru.*Delhi/)
+    const badUpdate = await mutate('/api/profile', mismatch, { method: 'PUT', cookie: first })
+    assert.equal(badUpdate.status, 400)
+    assert.equal((await (await request('/api/profile', { headers: { Cookie: first } })).json()).city, 'Bengaluru')
     assert.equal((await mutate('/api/auth/login', { email: 'first@example.test', password: 'incorrect password' })).status, 401)
     const login = await mutate('/api/auth/login', { email: 'FIRST@example.test', password })
     assert.equal(login.status, 200)
