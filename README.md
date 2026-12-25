@@ -56,7 +56,7 @@ The welcome screen offers three sample orders drawn from the dataset. Live chat 
 
 The **Guided tour** plays through sample orders. **Live chat** accepts your own wording, searches the seeded catalogue in your profile’s city, and saves simulated orders to your account. Signing back in restores the current conversation. Genie uses recent messages in that conversation for follow-ups. Choose **New chat** to clear the conversation and its pending approval while keeping the cart, profile and saved orders.
 
-After a simulated delivery, ask “What’s my usual?” to see a suggestion from your delivered orders. With an empty cart, type “Order my usual” or use the composer shortcut to fill in the request. After you send it, Genie checks your current dietary preferences and allergens, shows the current price, and waits for a fresh confirmation.
+After a simulated delivery, ask “What’s my usual?” to see the dish that appears most often in your recent delivered orders and its order count. With an empty cart, type “Order my usual” or use the composer shortcut to fill in the request. After you send it, Genie checks your current dietary preferences and allergens, shows the current price, and waits for a fresh confirmation.
 
 Genie calls the local `/mcp` endpoint over HTTP using a short-lived credential for the signed-in user. The conversation returns newline-delimited JSON events with text, tool activity, cart snapshots, pending approvals and model token usage. Chat history and pending approvals are stored per user. The cart refreshes every four seconds. Live Chat shows a compact tracking link for a just-placed order. **Orders** shows the full timeline and receipt for the selected order. Both views receive active-order status through the authenticated `GET /api/orders/:orderId/events` Server-Sent Events stream.
 
@@ -78,7 +78,7 @@ For a dessert request, try “Mujhe kuchh sweet khana hai to kuchh order kar do 
 
 ### Meal suggestions by time
 
-In Live Chat, select **Suggest a meal for now**, then send the draft. Genie uses India time to suggest a breakfast, lunch, snack, dinner, or late-night option from the catalogue in your saved city. It applies your profile and budget. Suggestions leave the cart as it is. Say **Order a meal for this time** to let Genie choose an eligible dish for an empty cart and show a checkout preview.
+In Live Chat, select **Suggest a meal for now**, then send the draft. Genie uses India time and your saved city, diet, allergens, and budget. It favors dishes different from the current cart and latest order. If no matching breakfast, lunch, snack, or dinner is available, it shows other eligible choices. Say **Order a meal for now** to choose one for an empty cart and show a checkout preview. You can use the shortcut in an ongoing chat or select **New chat** to reset the conversation while keeping the cart and order history.
 
 ## Judge walkthrough
 

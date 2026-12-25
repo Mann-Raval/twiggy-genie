@@ -22,13 +22,13 @@ type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
 const cityNames = cities.join('|') + '|Bangalore'
 const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])|\\b(${cityNames}) (?:mein|me)\\b`, 'gi')
 const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu|what(?:s| is) in (?:the )?menu(?: what can i order(?: now)?)?|what can i order(?: now)?)$/i
-const timeSuggestionRequest = /^(?:what should i eat now|suggest (?:a meal|something to eat) (?:right )?now)$/i
-const timeOrderRequest = /^order a meal for this time$/i
+const timeSuggestionRequest = /^(?:what should i eat now|suggest (?:a meal|something to eat) (?:right )?now|suggest (?:another meal|something (?:new|else)))$/i
+const timeOrderRequest = /^(?:order a meal (?:for (?:this time|now)|(?:right )?now)|order a (?:different|new) meal)$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
 
-function distinctDishes(dishes: MenuDish[], limit: number) {
-  const choices = new Map<string, MenuDish>()
+function distinctDishes<T extends MenuDish>(dishes: T[], limit: number) {
+  const choices = new Map<string, T>()
   for (const dish of dishes) {
     const baseName = menuDishName(dish.name)
     if (!choices.has(baseName)) choices.set(baseName, dish)
@@ -363,19 +363,27 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               const period = mealTime(clock())
               const search = await execute('search_restaurants', { limit: 30 })
               const venues = search.restaurants as SearchVenue[] | undefined
-              const suggestions = venues?.flatMap(venue => {
-                const dish = venue.matchingDishes.find(item => period.dishes.test(item.name))
-                return dish ? [{ ...dish, restaurant: venue.name }] : []
-              }).slice(0, 3)
-              const first = suggestions?.[0]
+              const history = await commerce.orderHistory(userId, 0)
+              const latest = history.orders.find(order => order.status !== 'CANCELLED')
+              const recent = new Set([...(cart.quote?.lines ?? []), ...(latest?.lines ?? [])].map(line => menuDishName(line.name)))
+              const options = venues?.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name }))) ?? []
+              const fresh = options.filter(dish => !recent.has(menuDishName(dish.name)))
+              const freshForPeriod = fresh.filter(dish => period.dishes.test(dish.name))
+              const forPeriod = options.filter(dish => period.dishes.test(dish.name))
+              const candidates = freshForPeriod.length ? freshForPeriod : fresh.length ? fresh : forPeriod.length ? forPeriod : options
+              const suggestions = distinctDishes(candidates, 3)
+              const first = suggestions[0]
               if (!venues) text(String(search.error ?? 'I couldn’t check the catalogue right now.'))
-              else if (!first || !suggestions) text(`I couldn’t find a ${period.label} option in ${city} that fits your profile and budget. Ask “What can I order now?” for other choices.`)
+              else if (!first) text(`I couldn’t find an open restaurant in ${city} with a dish that fits your profile and budget.`)
               else if (timedOrder) {
                 const edit = await execute('add_to_cart', { dish_id: first.id })
                 if (changed) text(`I added **${first.name}** from ${first.restaurant} for ${rupees(first.pricePaise)}.`)
                 else if (!budget.approval) text(cartEditError(edit, 'That meal could not be added.'))
               } else {
-                text(`Here are ${period.label} options in **${city}**, based on India time:\n\n${suggestions.map(dish => `${menuLine(dish)} · ${dish.restaurant}`).join('\n')}\n\nTell me which dish you’d like, or say “Order a meal for this time” and I’ll pick one for you to review.`)
+                const intro = candidates === freshForPeriod || candidates === forPeriod
+                  ? `Here are ${period.label} options in **${city}**, based on India time:`
+                  : `I didn’t find a ${period.label} match${forPeriod.length ? ' different from your recent meal' : ''}. Here are eligible alternatives in **${city}**:`
+                text(`${intro}\n\n${suggestions.map(dish => `${menuLine(dish)} · ${dish.restaurant}`).join('\n')}\n\nTell me which dish you’d like, or say “Order a meal for now” and I’ll pick one for you to review.`)
               }
             }
           } else if (cuisineAllergy) {
@@ -480,7 +488,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               }
               else if (!reorder) {
                 const label = usual.times > 1 ? 'Your most-ordered dish is' : 'A dish from your last delivered order is'
-                text(`${label} ${current.name} from ${venue.name}. Say “order my usual” to add ${usual.quantity} to your cart for review.`)
+                const count = usual.times > 1 ? ` It appears in ${usual.times} of your recent delivered orders.` : ''
+                text(`${label} ${current.name} from ${venue.name}.${count} Say “order my usual” to add ${usual.quantity} to your cart for review.`)
               } else {
                 const edit = await execute('add_to_cart', { dish_id: current.id, quantity: usual.quantity })
                 if (changed) text(`I added ${usual.quantity} × ${current.name} from ${venue.name} to your cart at the current price.`)

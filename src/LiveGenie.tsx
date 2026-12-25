@@ -257,10 +257,8 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
       <footer className="compose-area">
-        {!messages.length && <div className="meal-examples">
+        <div className="meal-examples chat-actions">
           <button type="button" disabled={busy || configured === null} onClick={() => startDraft('What should I eat now?')}>Suggest a meal for now</button>
-        </div>}
-        {(messages.length > 0 || (hasDelivered && cart && !cartCount)) && <div className="meal-examples chat-actions">
           {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
           {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {
             dictation.cancel()
@@ -268,7 +266,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
             setResetError('')
             resetDialog.current?.showModal()
           }}><Plus size={15} aria-hidden="true" /> New chat</button>}
-        </div>}
+        </div>
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (canSend) void submit({ type: 'message', text: composerText.trim() }) }}>
           <textarea ref={composer} aria-label="Message Genie" placeholder="Type your own meal request…" rows={1} maxLength={1600} value={composerText} readOnly={recording} disabled={configured === null || busy} onChange={event => setDraft(event.target.value)}
