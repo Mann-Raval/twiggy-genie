@@ -45,6 +45,7 @@ The Render Blueprint is applied. The December 24 rehearsal verified the hosted S
 
 - [x] Verify the HTTPS website in a clean browser and the remote `/mcp` endpoint with the official SDK client and MCP Inspector.
 - [ ] Confirm public repository access and creation time against the brief on submission day.
+- [ ] Confirm the hosted database will remain accessible through January 31, then rehearse the submitted URL from an incognito window.
 - [x] README covers setup, dataset download, migrations, seed, simulator timing, test-token example, client configuration, tool examples, measured results, limitations and demo steps.
 - [x] Rehearse dependency installation, official dataset download, seed, build and tests from a clean copy. Check tracked files and history for common credential patterns.
 - [x] Prepare the [judge walkthrough](README.md#judge-walkthrough) with the confirmation transaction, examples of when Genie asks versus acts, and a measured before-and-after failure.

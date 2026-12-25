@@ -2,7 +2,7 @@
 
 Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoint support catalogue search, cart edits, order previews, placement and tracking. The browser offers a scripted demo and a separate live Genie chat that calls the same MCP tools when a model is configured.
 
-**Live deployment** · [Website](https://twiggy-genie-m0p4.onrender.com) · [Live chat](https://twiggy-genie-m0p4.onrender.com/?live=1) · [Orders](https://twiggy-genie-m0p4.onrender.com/orders) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
+**Live deployment** · [Live chat](https://twiggy-genie-m0p4.onrender.com) · [Guided tour](https://twiggy-genie-m0p4.onrender.com/tour) · [Orders](https://twiggy-genie-m0p4.onrender.com/orders) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
 
 MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`. [Get a token and connect](#mcp-quickstart)
 
@@ -21,7 +21,7 @@ Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if exec
 1. Extract the [official dataset](https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip) under `dataset/`, with `restaurants.json` at `dataset/twiggy_genie_v1/restaurants.json`. The seed reads JSON and leaves the source files untouched.
 2. Run `npm ci`, then `npm run db:seed`. The seed applies the migrations and upserts 120 restaurants and 3,000 dishes.
 3. Run `npm run dev` and open [localhost:5173](http://localhost:5173). The web app proxies API calls to port 3000.
-4. Select the sample request, send it, then try “Make it two” and approve the budget edit. Confirm the new preview to see the simulated receipt. Sign in or create an account from the header to test the persistent delivery profile.
+4. Create an account from the homepage to test Live Chat. For an account-free sample, open **Guided tour**, select the example request, then try “Make it two” and approve the budget edit. Confirm the sample order to see its receipt.
 
 Local data is stored in `.local/postgres` using PGlite. Stop the dev server before running a seed or migration against that directory. To use PostgreSQL, copy `.env.example` to `.env` and set `DATABASE_URL`. Production requires that URL and HTTPS for session cookies. The API serves the built frontend from `dist/` after `npm run build`.
 

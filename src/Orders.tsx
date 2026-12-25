@@ -100,7 +100,7 @@ export function Orders({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: ()
     <h1>Your orders</h1>
     {error && <p className="notice" role="alert">{error} <button className="text-button" onClick={() => void loadOrders(0)}>Try again</button></p>}
     {loading && !orders.length && <p role="status">Loading your orders…</p>}
-    {!loading && !error && !orders.length && !tracked && !selectedId && <p>No orders yet. <a href="/?live=1">Order with Genie</a></p>}
+    {!loading && !error && !orders.length && !tracked && !selectedId && <p>No orders yet. <a href="/">Order with Genie</a></p>}
     <div className="orders-grid">
       {orders.length > 0 && <nav className="orders-list" aria-label="Order history">
         {orders.map(order => <button key={order.orderId} type="button" className="order-list-item"

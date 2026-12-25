@@ -28,9 +28,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .account-button { margin-left: auto; padding: 0 12px; border: 1px solid var(--line); border-radius: 25px; }
 .mode-nav { display: flex; gap: 6px; margin-left: auto; }
 .mode-link { display: inline-flex; align-items: center; min-height: 44px; text-underline-offset: 4px; white-space: nowrap; }
-.live-login { max-width: 660px; margin: 8vh auto; padding: 24px; }
-.live-login h1 { font-size: clamp(2rem, 6vw, 3.6rem); }
-.live-login p { margin: 10px 0 20px; }
+.live-login { width: min(100%, 1200px); margin: 0 auto; padding: 0 clamp(14px, 4vw, 28px); }
+.welcome-example { margin: 0 0 20px; padding-left: 12px; border-left: 2px solid var(--warm, #a02c24); }
 .live-thread { white-space: pre-wrap; overflow-wrap: anywhere; }
 .live-thread [role=status]:empty:not(.sr-only) { display: none; }
 .live-chat-heading { display: flex; gap: 7px 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); padding-bottom: 8px; }

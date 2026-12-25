@@ -2,9 +2,12 @@ import { expect, test } from '@playwright/test'
 
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Sign in to order' })).toBeVisible()
+  await page.getByRole('link', { name: 'Guided tour' }).click()
+  await expect(page).toHaveURL(/\/tour$/)
   await expect(page.getByRole('region', { name: 'Guided ordering tour' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'What sounds good?' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Live chat', exact: true })).toHaveAttribute('href', '/?live=1')
+  await expect(page.getByRole('link', { name: 'Live chat', exact: true })).toHaveAttribute('href', '/')
   await expect(page.getByText('open Live chat', { exact: true })).toHaveCount(0)
   await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
@@ -27,7 +30,7 @@ test('budget approval updates the slip and requires a separate order confirmatio
 
 test('account profile persists across reload', async ({ page }, { project }) => {
   await page.goto('/')
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Create an account' }).click()
   await page.getByLabel('Email').fill(project.name + '@example.test')
   await page.getByLabel('Password', { exact: true }).fill('Browser test password')
@@ -40,7 +43,7 @@ test('account profile persists across reload', async ({ page }, { project }) => 
   await page.getByRole('button', { name: 'Profile' }).click()
   await expect(page.getByLabel('Delivery address')).toHaveValue('Test address')
   await page.getByRole('button', { name: 'Sign out' }).click()
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
 })
 
 test('live chat renders streamed cart and sends the current approval ID', async ({ page }) => {
@@ -193,7 +196,7 @@ test('voice drafts need Send, portion choices need review, and completed replies
 })
 
 test('the original spicy request fills the real cart and waits for checkout', async ({ page }, { project }) => {
-  await page.goto('/?live=1')
+  await page.goto('/')
   await page.getByRole('button', { name: 'Sign in to order' }).click()
   await page.getByRole('button', { name: 'Create an account' }).click()
   await page.getByLabel('Email').fill(`quick-${project.name}@example.test`)
@@ -241,7 +244,7 @@ test('welcome artwork moves on scroll and respects reduced motion', async ({ pag
   const icon = await page.request.get(favicon!)
   expect(icon.ok()).toBe(true)
   expect(icon.headers()['content-type']).toMatch(/image\/svg\+xml/)
-  expect(await page.getByRole('button', { name: 'Sign in' }).evaluate(element => {
+  expect(await page.getByRole('button', { name: 'Sign in', exact: true }).evaluate(element => {
     const bounds = element.getBoundingClientRect()
     return bounds.left >= 0 && bounds.right <= window.innerWidth
   })).toBe(true)
@@ -259,7 +262,7 @@ test('welcome artwork moves on scroll and respects reduced motion', async ({ pag
 })
 
 test('a different meal carries its own price and name through the demo', async ({ page }, { project }) => {
-  await page.goto('/')
+  await page.goto('/tour')
   await page.getByRole('button', { name: 'Dal Makhani' }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByRole('heading', { name: 'Dal Makhani (Combo)' })).toBeVisible()
@@ -281,7 +284,7 @@ test('theme persists and the account form can show its password', async ({ page 
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
   await page.getByRole('button', { name: 'Switch to dark mode' }).click()
-  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Sign in' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Create an account' }).click()
@@ -295,7 +298,7 @@ test('theme persists and the account form can show its password', async ({ page 
 })
 
 test('the printed receipt shows items and the total without the chat', async ({ page }, { project }) => {
-  await page.goto('/')
+  await page.goto('/tour')
   await page.getByRole('button', { name: /something spicy under/i }).click()
   await page.getByRole('button', { name: 'Send message' }).click()
   await page.getByRole('button', { name: /Confirm sample order/ }).click()

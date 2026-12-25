@@ -2,7 +2,7 @@ import { ArrowUp, Clock, Mic, Plus, ShoppingBag, Square, Volume2, X } from 'luci
 import { memo, useEffect, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
-import { Welcome } from './Welcome'
+import { OrderingGuide, Welcome } from './Welcome'
 import { demoMeals } from './demo-meals'
 import { formatRupees as money } from './Receipt'
 import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
@@ -202,7 +202,10 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     {!!cart?.quote?.etaMinutes && <p className="muted"><Clock size={14} /> About {cart.quote.etaMinutes} min</p>}
     <div className="receipt-total"><span>Total</span><strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></div>
   </>
-  if (!signedIn) return <main className="live-login"><h1>Order with Genie</h1><p>Sign in to use your delivery preferences and live cart.</p><button className="primary" onClick={onSignIn}>Sign in to order</button></main>
+  if (!signedIn) return <main className="live-login">
+    <Welcome onSignIn={onSignIn} />
+    <OrderingGuide />
+  </main>
 
   return <main className="layout">
     <section className="conversation" aria-label="Genie live chat">

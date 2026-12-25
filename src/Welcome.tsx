@@ -2,17 +2,25 @@ import { ArrowDown, ArrowUpRight, Clock, Leaf, Wallet } from 'lucide-react'
 import plateImage from './assets/twiggy-platter.webp'
 import { demoMeals, samplePrompt } from './demo-meals'
 
-export function Welcome({ onTry, disabled, showGuide }: { onTry: (prompt: string) => void; disabled?: boolean; showGuide?: boolean }) {
+export function Welcome({ onTry, onSignIn, disabled, showGuide }: {
+  onTry?: (prompt: string) => void; onSignIn?: () => void; disabled?: boolean; showGuide?: boolean
+}) {
   return <section className="welcome welcome-feature">
     <div className="welcome-copy">
       <h1>What sounds <em>good?</em></h1>
-      {!showGuide && <p>Type your own meal request or start with an example below.</p>}
-      <button className="suggestion" disabled={disabled} onClick={() => onTry(samplePrompt)}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
-      <div className="meal-examples" aria-label="More meal examples">
-        {demoMeals.slice(1).map(meal => <button type="button" key={meal.id} disabled={disabled} onClick={() => onTry(meal.prompt)}>
-          {meal.label}<ArrowUpRight size={14} aria-hidden="true" />
-        </button>)}
-      </div>
+      {onTry ? <>
+        {!showGuide && <p>Type your own meal request or start with an example below.</p>}
+        <button className="suggestion" disabled={disabled} onClick={() => onTry(samplePrompt)}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
+        <div className="meal-examples" aria-label="More meal examples">
+          {demoMeals.slice(1).map(meal => <button type="button" key={meal.id} disabled={disabled} onClick={() => onTry(meal.prompt)}>
+            {meal.label}<ArrowUpRight size={14} aria-hidden="true" />
+          </button>)}
+        </div>
+      </> : <>
+        <p>Find a meal that fits your diet, budget, and delivery time.</p>
+        <blockquote className="welcome-example">{samplePrompt}</blockquote>
+        <button className="primary" onClick={onSignIn}>Sign in to order</button>
+      </>}
       {showGuide && <a className="guide-link" href="#ordering-guide">How ordering works <ArrowDown size={15} /></a>}
     </div>
     <div className="plate-scene" aria-hidden="true">

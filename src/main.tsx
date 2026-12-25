@@ -31,8 +31,10 @@ async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> 
 }
 
 function App() {
-  const live = new URLSearchParams(window.location.search).get('live') === '1'
-  const viewingOrders = window.location.pathname.replace(/\/$/, '') === '/orders'
+  const path = window.location.pathname.replace(/\/$/, '')
+  const viewingOrders = path === '/orders'
+  const viewingTour = path === '/tour'
+  const live = !viewingOrders && !viewingTour
   const { theme, toggleTheme } = useTheme()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stage, setStage] = useState<Stage>('empty')
@@ -99,8 +101,8 @@ function App() {
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
         <nav className="mode-nav" aria-label="Main navigation">
-          <a className="mode-link" href={live && !viewingOrders ? '/' : '/?live=1'}>{live && !viewingOrders ? 'Guided tour' : 'Live chat'}</a>
-          {live && !viewingOrders && <a className="mode-link" href="/orders">Orders</a>}
+          <a className="mode-link" href={live ? '/tour' : '/'}>{live ? 'Guided tour' : 'Live chat'}</a>
+          {live && profile && <a className="mode-link" href="/orders">Orders</a>}
         </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
