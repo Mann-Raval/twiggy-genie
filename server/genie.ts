@@ -5,6 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
+import { hinglishRequest } from './hinglish'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
 import { conversations, users, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
@@ -18,7 +19,7 @@ type Args = Record<string, unknown>
 type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
 type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
 const cityNames = cities.join('|') + '|Bangalore'
-const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])`, 'gi')
+const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])|\\b(${cityNames}) (?:mein|me)\\b`, 'gi')
 const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable)|(?:show|list)(?: me)? (?:the )?menu|what(?:s| is) in (?:the )?menu(?: what can i order(?: now)?)?|what can i order(?: now)?)$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
@@ -142,13 +143,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         if (!profile) throw new CommerceError(401, 'UNAUTHENTICATED', 'The delivery profile is unavailable.')
         const { city } = profile
         let { messages, pending } = await state(userId, city)
+        const hinglish = input.type === 'message' ? hinglishRequest(input.text) : null
+        const intent = input.type === 'message' ? hinglish ?? input.text : ''
         const otherCity = input.type === 'message' ? Array.from(input.text.matchAll(cityMention), match =>
-          cities.find(name => name.toLowerCase() === match[1].toLowerCase()) ?? 'Bengaluru')
+          cities.find(name => name.toLowerCase() === (match[1] ?? match[2]).toLowerCase()) ?? 'Bengaluru')
           .find(name => name !== city) : undefined
         const previous = isApproval(pending) ? pending : null
         const choice = pending?.kind === 'variant' ? pending : null
         const review = pending?.kind === 'cart_review'
-        const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id : affirm.test(input.text))
+        const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id : affirm.test(intent))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
         messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.', deliveryCity: city }]
         const chatAllergens = [...new Set(messages.flatMap(message => {
@@ -217,7 +220,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             id: randomUUID(), kind: 'checkout', confirmation: String(data.confirmation_id),
             expiresAt: String(data.expires_at), totalPaise: quote.totalPaise, quote,
           }
-          text(`Review your order for ${rupees(quote.totalPaise)}. Say yes or use the button to confirm.`)
+          text(hinglish
+            ? `Total ${rupees(quote.totalPaise)} hai. Cart check karke “haan” boliye ya confirm button dabaiye.`
+            : `Review your order for ${rupees(quote.totalPaise)}. Say yes or use the button to confirm.`)
           return approval
         }
 
@@ -237,17 +242,21 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             else if (data.second_confirmation) {
               const second = data.second_confirmation as { challenge: string; totalPaise: number }
               pending = { ...previous, id: randomUUID(), kind: 'second', challenge: second.challenge, totalPaise: second.totalPaise }
-              text(`The total is ${rupees(second.totalPaise)}. Confirm once more to place this order.`)
+              text(hinglish
+                ? `Total ${rupees(second.totalPaise)} hai. Order place karne ke liye ek baar aur “haan” boliye.`
+                : `The total is ${rupees(second.totalPaise)}. Confirm once more to place this order.`)
             } else {
               const order = data.order as Quote & { orderId: string; status: string; history: { at: string }[] }
               emit({ type: 'order', order: {
                 orderId: order.orderId, status: order.status, totalPaise: order.totalPaise,
                 lines: order.lines, placedAt: order.history[0]?.at,
               } })
-              text(`Order placed for ${rupees(order.totalPaise)}. This is a simulated delivery.`)
+              text(hinglish
+                ? `${rupees(order.totalPaise)} ka order place ho gaya. Yeh simulated delivery hai.`
+                : `Order placed for ${rupees(order.totalPaise)}. This is a simulated delivery.`)
             }
           }
-        } else if (input.type === 'message' && affirm.test(input.text)) {
+        } else if (input.type === 'message' && affirm.test(intent)) {
           if (choice) { pending = choice; text(variantQuestion(choice)) }
           else if (review) {
             const cart = await readCart()
@@ -255,11 +264,11 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             else pending = await showPreview(cart)
           }
           else text('There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
-        } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(input.text) && (previous || choice || review)) {
+        } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(intent) && (previous || choice || review)) {
           text('Okay. Your cart is unchanged.')
         } else {
           const cart = await readCart()
-          const message = input.type === 'message' ? input.text : ''
+          const message = intent
           const cuisineAllergy = parseCuisineAllergy(message)
           const restaurantRequest = parseRestaurantRecommendation(message)
           const quick = parseQuickOrder(message)

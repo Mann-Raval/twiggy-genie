@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { hinglishRequest } from './hinglish'
 import { asksForCartPreview, deliveryTimeAnswer, parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder, requestedQuantity, requestedTimeChange } from './quick-order'
+
+test('Hinglish normalization preserves complete constraints and rejects ambiguous approvals', () => {
+  const phrase = 'Kuch teekha Jain ₹299 ke andar, 27 minutes mein, bina moongfali'
+  assert.deepEqual(parseQuickOrder(hinglishRequest(phrase) ?? ''), {
+    diet: 'jain', exclude_allergens: ['peanut'], max_total: 299, strict_budget: true, max_eta_minutes: 27,
+  })
+  assert.equal(hinglishRequest(phrase + ', without dairy'), null)
+  assert.equal(hinglishRequest('Haan confirm karo, but make it three'), null)
+})
 
 test('quick ordering carries every constraint into both search and checkout', () => {
   const request = 'Something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.'

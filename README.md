@@ -11,8 +11,8 @@ MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`.
 | Area | Available |
 | --- | --- |
 | Core | Signup, delivery profile, seeded catalogue and ETA, carts, checkout, cancellation, simulated tracking, eight authenticated MCP tools, and the evaluation runner |
-| Genie | Streaming chat and tool trace, multi-turn cart edits, portion choices, order memory, live tracking, and voice input and reply playback |
-| Optional extensions | Dedicated Hinglish support, group carts, and time or weather suggestions remain open |
+| Genie | Streaming chat and tool trace, multi-turn cart edits, portion choices, order memory, live tracking, voice input and reply playback, and common Roman Hinglish commands |
+| Optional extensions | Group carts and time or weather suggestions remain open |
 
 ## Run locally
 
@@ -68,6 +68,10 @@ Use the sun or moon button in the header to switch themes. Open an order on **Or
 In **Live chat**, tap the microphone beside the composer and allow microphone access. Dictation uses Indian English. Say “Order lemon rice” and watch the words appear in the composer as the browser recognizes them. Words may change while the browser refines its transcription. Stop and review the draft before pressing **Send**. If Genie asks for a portion, tap a size or dictate your answer. Use **Listen to reply** to hear the latest completed reply. Review the current cart and approve it separately before ordering.
 
 Use a browser with speech recognition on HTTPS or localhost. Availability, accuracy, and available voices vary by browser and device. The browser may send microphone audio to its recognition service. Twiggy’s server receives the text you send. Typing works if the microphone is blocked or unavailable. The automated browser tests stub the speech APIs while checking the transcript, playback request, and checkout UI. [Browser speech recognition](https://developer.mozilla.org/en-US/docs/Web/API/SpeechRecognition) · [Browser speech playback](https://developer.mozilla.org/en-US/docs/Web/API/SpeechSynthesis)
+
+### Roman Hinglish
+
+In Live Chat, try “Menu dikhao,” “Cart dikhao,” or “Kuch spicy veg ₹300 ke andar, 30 minute mein, bina moongfali.” After a matching preview, “Isko do kar do” requests two portions. If the total goes above the original limit, “Haan” approves only the budget change. Confirm the new checkout preview separately. These phrases use the same MCP tools and safeguards as the English flow. Free-form Hinglish uses the configured model.
 
 ## Judge walkthrough
 

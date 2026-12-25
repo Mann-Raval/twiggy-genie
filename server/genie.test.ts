@@ -517,6 +517,33 @@ test('Genie answers allergy requests without the model and applies chat allergie
   assert(preview.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('soy')))
 })
 
+test('Genie preserves safety and approval steps in a Roman Hinglish order', async t => {
+  const { message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Supported Hinglish phrases should not call the model')
+  })
+  const browse = await message('Menu dikhao')
+  assert(browse.some(event => event.type === 'trace' && event.tool === 'search_restaurants' && event.outcome === 'done'))
+  assertNoOrder(browse)
+  const meal = await message('Kuch spicy veg ₹300 ke andar, 30 minute mein, bina moongfali')
+  const preview = approval(meal)
+  assert(preview?.quote && preview.totalPaise < 30000 && preview.quote.etaMinutes <= 30)
+  assert(meal.some(event => event.type === 'cart' && event.cart.constraints.excludeAllergens?.includes('peanut')))
+  assertNoOrder(meal)
+  const change = await message('Isko do kar do')
+  assert.equal(approval(change)?.kind, 'budget')
+  assertNoOrder(change)
+  const firstYes = await message('Haan')
+  assert.equal(approval(firstYes)?.kind, 'checkout')
+  assert.equal(approval(firstYes)?.quote?.lines[0].quantity, 2)
+  assertNoOrder(firstYes)
+  const secondYes = await message('Haan confirm karo')
+  assert.equal(secondYes.filter(event => event.type === 'order').length, 1)
+  assertNoOrder(await message('Haan'))
+  const outsideCity = await message('Pune mein menu dikhao')
+  assert(outsideCity.some(event => event.type === 'delta' && /Bengaluru.*Pune.*Profile/.test(event.text)))
+  assertNoOrder(outsideCity)
+})
+
 test('Genie respects the saved city and clears old menu context when the profile city changes', async t => {
   const { host, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('City mismatch and menu browsing should not call the model')
