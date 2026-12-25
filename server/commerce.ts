@@ -161,11 +161,12 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       if (!matching.length) return
       const local = matching.filter(listing => listing.city === user.city)
       const excluded = new Set([...user.allergens, ...excludeAllergens])
+      const conflicts = local.map(listing => listing.allergens.filter(allergen => excluded.has(allergen)))
       return {
         city: user.city,
         budgetPaise: user.budgetPaise,
         listed: local.length > 0,
-        blockedByAllergens: local.length > 0 && local.every(listing => listing.allergens.some(allergen => excluded.has(allergen))),
+        blockedAllergens: conflicts.length && conflicts.every(tags => tags.length) ? [...new Set(conflicts.flat())] : [],
       }
     },
     async usualDish(userId: string) {

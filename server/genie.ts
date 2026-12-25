@@ -16,7 +16,7 @@ import {
 } from './quick-order'
 
 type Args = Record<string, unknown>
-type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number }
+type MenuDish = { id: string; name: string; rating: number; pricePaise: number; etaMinutes: number; spiceLevel: number; allergens: string[] }
 type SearchVenue = { id: string; name: string; matchingDishes: MenuDish[] }
 const cityNames = cities.join('|') + '|Bangalore'
 const cityMention = new RegExp(`(?:^\\s*(?=${cityNames}[.!?]?\\s*$)|\\b(?:in|to|from|near) +)(${cityNames})(?=$|[ .,!?:])|\\b(${cityNames}) (?:mein|me)\\b`, 'gi')
@@ -339,8 +339,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             return next
           }
           const dishName = timeChange ?? namedRequest?.query
+          const cartAllergens = cart.constraints.excludeAllergens ?? []
           const location = !restaurantRequest && !quick && !meal && !usualIntent && dishName
-            ? await commerce.namedDishLocation(userId, dishName, chatAllergens) : undefined
+            ? await commerce.namedDishLocation(userId, dishName, [...chatAllergens, ...cartAllergens]) : undefined
           const named = location ? namedRequest : null
           const constraints = quick ?? named?.constraints
           const browseText = message.replace(/['’]/g, '').replace(/[.,!?]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -461,8 +462,16 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           } else if (location && !location.listed) {
             const count = named?.quantity ?? 1
             text(`I couldn’t find ${dishName} listed in ${location.city}. What other dish would you like${count > 1 ? ` for ${count} servings` : ''}?`)
-          } else if (location?.blockedByAllergens && !timeChange) {
-            text(`I couldn’t add ${dishName}. The matching listings in ${location.city} contain an allergen you exclude. Your cart is unchanged.`)
+          } else if (location?.blockedAllergens.length && !timeChange) {
+            const sources = location.blockedAllergens.map(tag => {
+              const where = [
+                profile.allergens.includes(tag) && 'Profile',
+                chatAllergens.some(exclusion => exclusion === tag) && 'this chat',
+                cartAllergens.some(exclusion => exclusion === tag) && 'the current cart',
+              ].filter(Boolean).join(', ')
+              return `${tag.replaceAll('_', ' ')} (${where})`
+            })
+            text(`I couldn’t add ${dishName}. The matching listings in ${location.city} contain a listed allergen excluded in your order settings: ${sources.join('; ')}.`)
           } else if (timeChange) {
             if (earlierOrder) text(`What maximum delivery time should I use for ${timeChange}?`)
             else text(`What quantity, budget and delivery time should I use to search for ${timeChange}?`)
@@ -535,7 +544,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                   if (changed) {
                     const allergy = quick?.exclude_allergens.length
                       ? ` The menu does not list ${quick.exclude_allergens.map(item => item.replaceAll('_', ' ')).join(' or ')} for this dish. Cross-contact is unknown.`
-                      : ''
+                      : named && match.allergens.length
+                        ? ` The menu lists ${match.allergens.map(tag => tag.replaceAll('_', ' ')).join(', ')}.`
+                        : ''
                     const diet = quick?.diet === 'veg' ? ' Vegetarian.' : quick?.diet === 'jain' ? ' Listed as Jain-friendly.' : ''
                     text(`I added ${count > 1 ? `${count} × ` : ''}${match.name} from ${match.restaurant} to your cart for ${rupees(match.pricePaise * count)}, with a ${match.etaMinutes}-minute estimate and spice level ${match.spiceLevel}/5.${diet}${allergy}`)
                   } else if (!budget.approval) text(cartEditError(edit, 'That dish could not be added.'))

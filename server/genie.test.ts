@@ -490,6 +490,31 @@ test('Genie uses the actual saved exclusions and handles a budgeted Hinglish des
   assert(!dish.allergens.some(tag => ['gluten', 'shellfish', 'tree_nut'].includes(tag)))
 })
 
+test('Genie treats peanut and tree nut as separate exclusions for Peanut Chikki', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('An explicit Chikki order should resolve through the catalogue')
+  })
+  const profile = { city: 'Delhi', diet: 'veg' }
+  const treeNutOnly = await identity(600, { ...profile, allergens: ['tree_nut'] })
+  const allowed = await message('Mere liye ek badi peanut chikki order kar do', treeNutOnly)
+  assertNoOrder(allowed)
+  assert.match(approval(allowed)?.quote?.lines[0].name ?? '', /peanut chikki \(large\)/i)
+  assert(allowed.some(event => event.type === 'delta' && event.text.includes('menu lists peanut')))
+
+  const blockedUser = await identity(600, { ...profile, allergens: ['tree_nut', 'peanut'] })
+  const blocked = await message('Order large peanut chikki', blockedUser)
+  assertNoOrder(blocked)
+  assert.equal(approval(blocked), undefined)
+  assert(blocked.some(event => event.type === 'delta' && event.text.includes('peanut (Profile)')))
+
+  const chatUser = await identity(600, { ...profile, allergens: ['tree_nut'] })
+  await message('Chinese food, I am allergic to peanut', chatUser)
+  const chatBlocked = await message('Order large peanut chikki', chatUser)
+  assertNoOrder(chatBlocked)
+  assert.equal(approval(chatBlocked), undefined)
+  assert(chatBlocked.some(event => event.type === 'delta' && event.text.includes('peanut (this chat)')))
+})
+
 test('Genie answers allergy requests without the model and applies chat allergies to checkout', async t => {
   const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('Supported allergy requests should not call the model')
