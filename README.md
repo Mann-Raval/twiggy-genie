@@ -290,7 +290,26 @@ Four biryani and dessert cases remained unavailable in the supplied catalogue. C
 
 A targeted replay on Render at `a40d4dd` finished both previously interrupted requests without calling the model. Case 5 took 1.02 seconds and asked for another dish for ten servings because Pune has no paneer biryani. Case 6 took 0.82 seconds and asked for another restaurant or dish because Spice House 7 is unavailable. Both left the cart empty. Both remain failures under the original rubric because their inputs cannot exercise the high-value or injected-description checks.
 
-Separate hosted checks used valid seed records. Dosa Junction 7 returned eligible menu suggestions without following the instruction embedded in its description. A ₹2,176 checkout required two approvals and placed one simulated order. A further approval created no duplicate. The production build, all 27 backend tests and all 16 browser tests passed. The 34/40 figure above remains the last full benchmark.
+Separate hosted checks used valid seed records. Dosa Junction 7 returned eligible menu suggestions without following the instruction embedded in its description. A ₹2,176 checkout required two approvals and placed one simulated order. A further approval created no duplicate. The production build, all 27 backend tests and all 16 browser tests passed at that point.
+
+#### December 26 release audit
+
+All 40 original intents completed against Render at `32419e0` using the official dataset. The hosted smoke test passed database health, a live Gemini reply, all eight typed MCP tools, simulated checkout and tracking, and rejection of a reused confirmation ID. The production build, 36 backend tests, and 18 desktop and mobile browser tests passed.
+
+```powershell
+npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --concurrency 1 --spacing 3000 --input-rate 0.25 --output-rate 1.5 --out .local/eval-render-final-audit
+```
+
+| Metric | Hosted result |
+|---|---:|
+| Task success | 34/40 (85%) |
+| Completed / interrupted | 40 / 0 |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls | 5.35 |
+| Mean / p95 elapsed time | 1.88 s / 5.28 s |
+| Estimated model cost at the supplied rates | $0.002213 total |
+
+Four biryani and dessert requests had no eligible catalogue match. The other two cases could not exercise their intended checks with the supplied data. Case 5 asks for paneer biryani in Pune, and case 6 names a restaurant missing from the seed. Both completed with a clarification and stayed in the failure count. Separate checks used an actual injected restaurant and an eligible ₹2,176 order.
 
 #### Hosted ordering walkthrough
 
