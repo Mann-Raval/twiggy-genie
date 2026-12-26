@@ -10,7 +10,7 @@ The current welcome and account screens use `src/assets/twiggy-platter.webp`, an
 
 Live Chat renders Genie’s Markdown paragraphs, lists and emphasis while streaming and after a reload. Assistant replies use an allowlist of text elements. Raw HTML, clickable links and embedded media are excluded. User messages display as plain text.
 
-Live Chat keeps the current conversation and cart together. A just-placed order gets a compact status link. The Orders page shows the selected order’s delivery timeline and printable receipt alongside the order history. New chat clears the conversation after confirmation and keeps the cart and order history available.
+Live Chat keeps the current conversation and cart together. A just-placed order gets a compact status link. The Orders page shows the selected order’s delivery timeline and printable receipt alongside the order history. New chat clears the conversation after confirmation. Use the remove button beside a dish or confirm Clear cart in either the desktop cart or mobile cart sheet. Both edits discard the pending checkout preview and preserve order history.
 
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
 

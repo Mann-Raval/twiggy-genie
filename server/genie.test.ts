@@ -422,6 +422,24 @@ test('New chat clears saved context and approvals while retaining the cart and o
   assertNoOrder(stale)
   const fresh = await message('What did I ask before?')
   assert(fresh.some(event => event.type === 'delta' && event.text.includes('first message')))
+
+  const activePreview = approval(await message('Review my cart'))
+  assert(activePreview)
+  const clear = (expectedVersion: number, auth?: HeadersInit) => fetch(host + '/cart', {
+    method: 'DELETE', headers: auth ?? { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersion }),
+  })
+  assert.equal((await clear(cartBefore.version)).status, 401)
+  assert.equal((await clear(cartBefore.version - 1, headers)).status, 409)
+  assert.deepEqual(await (await fetch(host + '/cart', { headers })).json(), cartBefore)
+  const clearedCart = await clear(cartBefore.version, headers)
+  assert.equal(clearedCart.status, 200)
+  const empty = await clearedCart.json()
+  assert.deepEqual(empty.lines, [])
+  assert.deepEqual(empty.constraints, {})
+  assert.equal(empty.quote.totalPaise, 0)
+  assert.equal((await (await fetch(host + '/chat', { headers })).json()).approval, null)
+  assertNoOrder(await turn({ type: 'approve', approvalId: activePreview.id }))
+  assert.deepEqual(await (await fetch(host + '/orders', { headers })).json(), history)
 })
 
 test('Genie finds dietary meals without the model and previews the current cart before checkout', async t => {

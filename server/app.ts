@@ -207,9 +207,23 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   app.get('/api/cart', async (req, res) => {
     res.json(await commerce.viewCart((await actor(req)).id))
   })
+  app.delete('/api/cart', async (req, res) => {
+    const user = await actor(req)
+    const { expectedVersion } = z.strictObject({ expectedVersion: z.number().int().nonnegative() }).parse(req.body)
+    res.json(await genie.updateCart(user.id, () => commerce.clearCart(user.id, expectedVersion)))
+  })
   app.post('/api/cart/items', async (req, res) => {
     const user = await actor(req)
     res.json(await commerce.editCart(user.id, editSchema.parse(req.body)))
+  })
+  app.delete('/api/cart/items/:dishId', async (req, res) => {
+    const user = await actor(req)
+    const { expectedVersion } = z.strictObject({ expectedVersion: z.number().int().nonnegative() }).parse(req.body)
+    const edit = editSchema.parse({ dishId: req.params.dishId, operation: 'remove', expectedVersion })
+    res.json(await genie.updateCart(user.id, async () => {
+      await commerce.editCart(user.id, edit)
+      return commerce.viewCart(user.id)
+    }))
   })
   app.post('/api/orders/preview', async (req, res) => {
     const user = await actor(req)

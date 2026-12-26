@@ -71,6 +71,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .slip-empty { color: var(--muted); padding: 22px 0; }
 .slip-line, .receipt-total { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
 .slip-line { margin: 20px 0 10px; }
+.cart-line { align-items: center; }
+.cart-line span { flex: 1; }
+.cart-remove { border: 1px solid var(--line); border-radius: 50%; background: transparent; color: var(--ink); display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; }
+.cart-clear { display: inline-flex; align-items: center; gap: 7px; margin-top: 8px; }
 .receipt-total { border-top: 1px dashed #aa9381; padding: 16px 0 0; margin-top: 12px; }
 .receipt-total strong { font-size: 1.35rem; }
 .compose-area { position: sticky; bottom: 0; margin-top: auto; background: #fff9ee; padding: 14px 0 max(env(safe-area-inset-bottom), 8px); }

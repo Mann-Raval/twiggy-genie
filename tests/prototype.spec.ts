@@ -254,6 +254,49 @@ test('the original spicy request fills the real cart and waits for checkout', as
   await expect(page.getByRole('navigation', { name: 'Order history' })).toContainText('Mysore Masala Dosa')
 })
 
+test('live cart removes one dish and clears saved items after a new chat', async ({ page }, { project }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Sign in to order' }).click()
+  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.getByLabel('Email').fill(`clear-cart-${project.name}@example.test`)
+  await page.getByLabel('Password', { exact: true }).fill('Browser clear cart password')
+  await page.getByLabel('Delivery address').fill('Test address')
+  await page.getByLabel(/Default budget/).fill('650')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  const prompt = page.getByRole('textbox', { name: 'Message Genie' })
+  await expect(prompt).toBeEnabled()
+  for (const dishId of ['D2114', 'D2109']) {
+    const response = await page.request.post('/api/cart/items', { data: { dishId } })
+    expect(response.ok()).toBeTruthy()
+  }
+  await prompt.fill('Review my cart')
+  await page.getByRole('button', { name: 'Send message' }).click()
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+
+  const phone = project.name === 'phone'
+  const cart = phone ? page.getByRole('dialog', { name: 'Your cart', exact: true }) : page.getByRole('complementary', { name: 'Cart' })
+  if (phone) await page.getByRole('button', { name: /View cart · 2 items/ }).click()
+  await cart.getByRole('button', { name: 'Remove Medu Vada (Combo)' }).click()
+  await expect(cart).toContainText('1 item')
+  await expect(cart).toContainText('Mysore Masala Dosa (Regular)')
+  if (phone) await cart.getByRole('button', { name: 'Close cart' }).click()
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'New chat', exact: true }).click()
+  await page.getByRole('button', { name: 'Start new chat' }).click()
+  if (phone) await page.getByRole('button', { name: /View cart · 1 item/ }).click()
+  await cart.getByRole('button', { name: 'Clear cart', exact: true }).click()
+  const confirmation = page.getByRole('dialog', { name: 'Clear your cart?' })
+  await confirmation.getByRole('button', { name: 'Keep items' }).click()
+  await expect(cart).toContainText('1 item')
+  await cart.getByRole('button', { name: 'Clear cart', exact: true }).click()
+  await confirmation.getByRole('button', { name: 'Clear cart', exact: true }).click()
+  await expect(cart).toContainText('Your cart is empty')
+  await page.reload()
+  if (phone) await page.getByRole('button', { name: /View cart · 0 items/ }).click()
+  await expect(cart).toContainText('Your cart is empty')
+})
+
 test('welcome artwork moves on scroll and respects reduced motion', async ({ page }, testInfo) => {
   await page.goto('/')
   const favicon = await page.locator('link[rel="icon"]').getAttribute('href')

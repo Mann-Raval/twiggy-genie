@@ -5,7 +5,7 @@ import { catalogueNameTerms, matchesCatalogueName } from '../shared/commerce'
 import { addressCityMismatch } from '../shared/profile'
 import type { CartLine, Constraints, Quote, editSchema, searchSchema } from '../shared/commerce'
 import type { Database } from './db'
-import { budgetApprovals, carts, dishes, editReceipts, orders, previews, restaurants, users } from './schema'
+import { budgetApprovals, carts, conversations, dishes, editReceipts, orders, previews, restaurants, users } from './schema'
 
 type User = typeof users.$inferSelect
 type Restaurant = typeof restaurants.$inferSelect
@@ -236,6 +236,14 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         return { ...cart, quote: null, blocker: { code: error.code, message: error.message } }
       }
     }),
+    clearCart: (userId: string, expectedVersion: number) => owned(userId, async tx => {
+      const cart = await loadCart(tx, userId)
+      if (cart.version !== expectedVersion) throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')
+      const empty = { ...emptyCart(userId), version: cart.version + 1 }
+      await saveCart(tx, empty)
+      await tx.update(conversations).set({ pending: null }).where(eq(conversations.userId, userId))
+      return { ...empty, quote: emptyQuote, blocker: null }
+    }),
     async editCart(userId: string, input: z.infer<typeof editSchema>) {
       const result = await owned(userId, async (tx, user) => {
         const { requestId, budgetChallenge, ...edit } = input
@@ -296,6 +304,7 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
           })
         }
         await saveCart(tx, updated)
+        if (input.operation === 'remove') await tx.update(conversations).set({ pending: null }).where(eq(conversations.userId, userId))
         const receipt = { lines: updated.lines, version: updated.version, constraints: updated.constraints, quote: priced }
         if (requestId) await tx.insert(editReceipts).values({ userId, requestId, input, result: receipt })
         return receipt

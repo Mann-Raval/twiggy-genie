@@ -1,4 +1,4 @@
-import { ArrowUp, Clock, Mic, Plus, ShoppingBag, Square, Volume2, X } from 'lucide-react'
+import { ArrowUp, Clock, Mic, Plus, ShoppingBag, Square, Trash2, Volume2, X } from 'lucide-react'
 import { memo, useEffect, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
@@ -53,9 +53,12 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [error, setError] = useState('')
   const [resetError, setResetError] = useState('')
+  const [cartError, setCartError] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const sheet = useRef<HTMLDialogElement>(null)
   const resetDialog = useRef<HTMLDialogElement>(null)
+  const clearDialog = useRef<HTMLDialogElement>(null)
+  const clearVersion = useRef<number | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const lastReply = useRef<HTMLDivElement>(null)
   const currentRequest = useRef<AbortController | null>(null)
@@ -146,6 +149,30 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     }
   }
 
+  async function removeFromCart(expectedVersion: number, dishId?: string) {
+    if (active.current) return
+    active.current = true
+    setBusy(true)
+    setCartError('')
+    try {
+      const response = await fetch(dishId ? `/api/cart/items/${encodeURIComponent(dishId)}` : '/api/cart', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expectedVersion }),
+      })
+      const updated = await response.json().catch(() => null)
+      if (!response.ok || !updated) throw new Error(updated?.error ?? 'Couldn’t update your cart. Try again.')
+      setCart(updated)
+      setApproval(null)
+      setPortionOptions([])
+      setAnnouncement(dishId ? 'Item removed from your cart.' : 'Cart cleared.')
+      clearDialog.current?.close()
+    } catch (failure) {
+      setCartError(failure instanceof Error ? failure.message : 'Couldn’t update your cart. Try again.')
+    } finally {
+      active.current = false
+      setBusy(false)
+    }
+  }
+
   async function submit(input: ChatInput) {
     if (active.current || configured === null) return
     dictation.cancel()
@@ -198,11 +225,21 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const cartCount = cart?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0
   const slip = <>
     <div className="slip-header"><ShoppingBag size={19} /><h2>Your cart</h2><span className="cart-count" aria-live="polite">{cartCount} {cartCount === 1 ? 'item' : 'items'}</span></div>
-    {cart?.quote?.lines.map(line => <div key={line.dishId} className="slip-line"><span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b></div>)}
+    {cart?.quote?.lines.map(line => <div key={line.dishId} className="slip-line cart-line">
+      <span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b>
+      <button className="cart-remove" type="button" disabled={busy} aria-label={`Remove ${line.name}`} title={`Remove ${line.name}`}
+        onClick={() => void removeFromCart(cart.version, line.dishId)}><X size={16} aria-hidden="true" /></button>
+    </div>)}
     {!cart?.lines.length && <p className="slip-empty">{cart ? 'Your cart is empty. Ask Genie for a meal to get started.' : 'Loading your cart…'}</p>}
     {cart?.blocker && <p className="notice">{cart.blocker.message}</p>}
     {!!cart?.quote?.etaMinutes && <p className="muted"><Clock size={14} /> About {cart.quote.etaMinutes} min</p>}
     <div className="receipt-total"><span>Total</span><strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></div>
+    {cart && cartCount > 0 && <button className="text-button cart-clear" type="button" disabled={busy} onClick={() => {
+      setCartError('')
+      clearVersion.current = cart.version
+      clearDialog.current?.showModal()
+    }}><Trash2 size={16} aria-hidden="true" /> Clear cart</button>}
+    {cartError && <p className="notice" role="alert">{cartError}</p>}
   </>
   if (!signedIn) return <main className="live-login">
     <Welcome onSignIn={onSignIn} />
@@ -298,6 +335,18 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       <div>
         <button type="button" className="text-button" disabled={busy} onClick={() => resetDialog.current?.close()}>Keep chat</button>
         <button type="button" className="primary" disabled={busy} onClick={() => void startNewChat()}>Start new chat</button>
+      </div>
+    </dialog>
+    <dialog className="reset-chat-dialog" ref={clearDialog} aria-labelledby="clear-cart-title" onClose={() => setCartError('')}
+      onCancel={event => { if (busy) event.preventDefault() }}>
+      <h2 id="clear-cart-title">Clear your cart?</h2>
+      <p>This removes every item in your cart.</p>
+      {cartError && <p className="notice" role="alert">{cartError}</p>}
+      <div>
+        <button type="button" className="text-button" disabled={busy} onClick={() => clearDialog.current?.close()}>Keep items</button>
+        <button type="button" className="primary" disabled={busy} onClick={() => {
+          if (clearVersion.current !== null) void removeFromCart(clearVersion.current)
+        }}>Clear cart</button>
       </div>
     </dialog>
   </main>

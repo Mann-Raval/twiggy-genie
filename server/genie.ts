@@ -112,25 +112,19 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
     await db.insert(conversations).values({ userId, ...next }).onConflictDoUpdate({ target: conversations.userId, set: next })
   }
 
+  async function whileIdle<T>(userId: string, busyMessage: string, work: () => Promise<T>): Promise<T> {
+    if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', busyMessage)
+    active.add(userId)
+    try { return await work() }
+    finally { active.delete(userId) }
+  }
+
   return {
-    async updateProfile<T>(userId: string, update: () => Promise<T>): Promise<T> {
-      if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for Genie to finish before saving your delivery profile.')
-      active.add(userId)
-      try {
-        return await update()
-      } finally {
-        active.delete(userId)
-      }
-    },
-    async reset(userId: string) {
-      if (active.has(userId)) throw new CommerceError(409, 'TURN_RUNNING', 'Wait for the current reply before starting a new chat.')
-      active.add(userId)
-      try {
-        await save(userId, [], null)
-      } finally {
-        active.delete(userId)
-      }
-    },
+    updateProfile: <T>(userId: string, update: () => Promise<T>) =>
+      whileIdle(userId, 'Wait for Genie to finish before saving your delivery profile.', update),
+    updateCart: <T>(userId: string, update: () => Promise<T>) =>
+      whileIdle(userId, 'Wait for Genie to finish before editing your cart.', update),
+    reset: (userId: string) => whileIdle(userId, 'Wait for the current reply before starting a new chat.', () => save(userId, [], null)),
     async snapshot(userId: string, city: string) {
       const current = await state(userId, city)
       return {
