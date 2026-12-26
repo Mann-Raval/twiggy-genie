@@ -40,5 +40,13 @@ export function hinglishRequest(message: string): string | null {
   const spicy = /^kuch (?:spicy|teekha) (veg|vegetarian|jain)(?: khana)?(?:,? )₹?\s*(\d+(?:\.\d{1,2})?)(?: rupees)? ke andar,? (\d+) min(?:ute)?s? (?:mein|me),? bina (?:moongfali|mungfali|peanuts?)(?: order karo)?$/.exec(value)
   if (spicy) return `something spicy under ₹${spicy[2]} in ${spicy[3]} minutes. ${spicy[1]}, no peanuts.`
 
+  const doubled = /^(?:(?:nahi[n]? )+)?(?:(?:mere liye|mujhe|abhi ke liye|koi bhi) )*([a-z][a-z -]+?) (?:saste me(?:in)? sasta )?double (?:kar do order|order kar do|kar do)(?: jo budget me(?:in)? aa(?:ye|e))?$/.exec(value)
+  if (doubled && !/\b(?:aur|ya)\b/.test(doubled[1])) return `order 2 ${doubled[1].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')}`
+
+  const single = /^(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?) order kar (?:do|lo)$/.exec(value)
+  if (single && !/\b(?:aur|ya)\b/.test(single[2])) {
+    return ['order', quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
+  }
+
   return null
 }

@@ -243,11 +243,11 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
           </button>)}
         </div>}
         {approval && <section className="approval">
-          <h2>{approval.kind === 'budget' ? 'Approve a budget change' : approval.kind === 'second' ? 'Confirm high-value order' : 'Review your order'}</h2>
+          <h2>{approval.kind === 'replace' ? 'Switch restaurants' : approval.kind === 'budget' ? 'Approve a budget change' : approval.kind === 'second' ? 'Confirm high-value order' : 'Review your order'}</h2>
           {approval.quote?.lines.map(line => <p key={line.dishId}>{line.quantity} × {line.name} · {money(line.quantity * line.unitPricePaise)}</p>)}
           {approval.quote && <p>Estimated delivery · {approval.quote.etaMinutes} min</p>}
           <button className="primary" disabled={busy} onClick={() => void submit({ type: 'approve', approvalId: approval.id })}>
-            {approval.kind === 'budget' ? 'Update cart' : approval.kind === 'checkout' && approval.totalPaise > 200000 ? 'Continue to final confirmation' : 'Yes, place order'} · {money(approval.totalPaise)}
+            {approval.kind === 'replace' ? 'Replace cart' : approval.kind === 'budget' ? 'Update cart' : approval.kind === 'checkout' && approval.totalPaise > 200000 ? 'Continue to final confirmation' : 'Yes, place order'} · {money(approval.totalPaise)}
           </button>
         </section>}
         {tracked && <div className="chat-order-link">

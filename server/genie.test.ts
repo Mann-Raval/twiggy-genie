@@ -632,6 +632,51 @@ test('Genie quotes portion prices and ETAs and adds a spoken mix as one cart edi
   }
 })
 
+test('Genie distinguishes a restaurant switch from a real allergy exclusion', async t => {
+  const { host, identity, message, turn, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('The named dish and its restaurant switch should be resolved from the catalogue')
+  })
+  const profile = { city: 'Hyderabad', diet: 'jain' }
+  const user = await identity(650, { ...profile, allergens: ['egg', 'gluten', 'shellfish', 'soy'] })
+  const addSprouts = async (headers: HeadersInit, quantity = 1, operation = 'add') => {
+    const response = await fetch(host + '/cart/items', {
+      method: 'POST', headers, body: JSON.stringify({ dishId: 'D1738', quantity, operation }),
+    })
+    assert.equal(response.status, 200)
+  }
+  await addSprouts(user)
+  const request = await message('Nahin Nahin abhi ke liye lemon rice double kar do order', user)
+  const replace = approval(request)
+  assert.equal(replace?.kind, 'replace')
+  assert.equal(replace.totalPaise, 36800)
+  assert.equal(replace.quote?.lines[0].dishId, 'D0846')
+  assert(request.some(event => event.type === 'delta' && /Chaat Darbar 34.*₹368\.00 total.*about \*\*\d+ min/.test(event.text)))
+  assert(request.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.dishId === 'D1738'))
+  assertNoOrder(request)
+
+  // An edit from another client supersedes the earlier offer, even if it writes the same quantity.
+  await addSprouts(user, 1, 'set')
+  const stale = await turn({ type: 'approve', approvalId: replace.id }, user)
+  assert(stale.some(event => event.type === 'delta' && /cart changed/i.test(event.text)))
+  assert.equal(approval(stale), undefined)
+  assertNoOrder(stale)
+  const retry = await message('koi bhi lemon rice saste Mein Sasta double order kar do Jo budget Mein Aaye', user)
+  assert.equal(approval(retry)?.kind, 'replace')
+  const switched = await message('han Kisi Aur restaurant se kar do order to', user)
+  assertNoOrder(switched)
+  assert.equal(approval(switched)?.kind, 'checkout')
+  assert.deepEqual(approval(switched)?.quote?.lines.map(line => [line.dishId, line.quantity]), [['D0846', 2]])
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+
+  const peanut = await identity(650, { ...profile, allergens: ['peanut'] })
+  await addSprouts(peanut)
+  const blocked = await message('Order 2 lemon rice', peanut)
+  assert(blocked.some(event => event.type === 'delta' && /peanut \(Profile\)/.test(event.text)))
+  assert.equal(approval(blocked), undefined)
+  assert(blocked.filter(event => event.type === 'cart').every(event => event.cart.lines[0]?.dishId === 'D1738'))
+  assertNoOrder(blocked)
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

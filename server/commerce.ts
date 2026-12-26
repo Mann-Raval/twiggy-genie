@@ -250,14 +250,14 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         if (input.expectedVersion !== undefined && input.expectedVersion !== cart.version) {
           throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')
         }
-        const counts = new Map(cart.lines.map(line => [line.dishId, line.quantity]))
+        const counts = new Map((input.operation === 'replace_cart' ? [] : cart.lines).map(line => [line.dishId, line.quantity]))
         if (input.items) {
           for (const item of input.items) counts.set(item.dishId, (counts.get(item.dishId) ?? 0) + item.quantity)
         } else {
           const dishId = input.dishId!
           const old = counts.get(dishId) ?? 0
           if (input.operation === 'remove') counts.delete(dishId)
-          if (input.operation === 'set') counts.set(dishId, input.quantity)
+          if (input.operation === 'set' || input.operation === 'replace_cart') counts.set(dishId, input.quantity)
           if (input.operation === 'add') counts.set(dishId, old + input.quantity)
           if (input.operation === 'swap') {
             if (!old) throw new CommerceError(409, 'LINE_MISSING', 'That item is no longer in the cart.')
@@ -270,6 +270,9 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         const lines = [...counts].map(([dishId, quantity]) => ({ dishId, quantity }))
         const updated = { ...cart, lines, version: cart.version + 1, constraints: lines.length ? tighten(cart.constraints, input.constraints) : {} }
         const priced = input.operation === 'remove' ? null : await quote(tx, user, updated, false)
+        if (input.operation === 'replace_cart' && priced?.totalPaise !== input.expectedTotalPaise) {
+          throw new CommerceError(409, 'CART_PRICE_CHANGED', 'The price changed. Ask for a fresh replacement offer.')
+        }
         if (priced && priced.totalPaise > user.budgetPaise) {
           throw new CommerceError(409, 'BUDGET_EXCEEDED', 'The proposed total exceeds the profile budget.', {
             proposedTotalPaise: priced.totalPaise, profileBudgetPaise: user.budgetPaise,

@@ -34,15 +34,17 @@ export const editSchema = z.object({
   dishId: dishId.optional(),
   items: z.array(z.strictObject({ dishId, quantity: z.number().int().min(1).max(99) })).min(2).max(12).optional(),
   quantity: z.number().int().min(1).max(99).default(1),
-  operation: z.enum(['add', 'set', 'remove', 'swap']).default('add'),
+  operation: z.enum(['add', 'set', 'remove', 'swap', 'replace_cart']).default('add'),
   replacementDishId: dishId.optional(),
   expectedVersion: z.number().int().nonnegative().optional(),
+  expectedTotalPaise: z.number().int().positive().optional(),
   constraints: constraintsSchema.optional(),
   requestId: z.string().min(1).max(100).optional(),
   budgetChallenge: z.string().uuid().optional(),
 }).strict().refine(input => input.items
   ? !input.dishId && input.operation === 'add' && input.quantity === 1 && !input.replacementDishId
-  : !!input.dishId && (input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId))
+  : !!input.dishId && (input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId) &&
+    (input.operation !== 'replace_cart' || (input.expectedVersion !== undefined && input.expectedTotalPaise !== undefined)))
 
 export type Constraints = z.infer<typeof constraintsSchema>
 export type CartLine = { dishId: string; quantity: number }

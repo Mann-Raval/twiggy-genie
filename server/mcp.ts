@@ -116,22 +116,23 @@ export async function serveMcp(req: Request, res: Response, commerce: ReturnType
   }))
 
   server.registerTool('add_to_cart', {
-    description: 'Add, set, remove or atomically swap a dish. Use items without dish_id to add multiple dishes atomically from one restaurant. Include active request constraints. Reuse request_id only when retrying an identical edit. Obtain explicit consent before retrying with a budget_challenge.',
+    description: 'Add, set, remove or atomically swap a dish. Use items without dish_id to add multiple dishes from one restaurant. To replace all items, obtain explicit consent and pass replace_cart with the current expected_version and agreed expected_total_paise. Include active request constraints. Reuse request_id only for an identical edit. Obtain explicit consent before retrying with a budget_challenge.',
     inputSchema: z.object({
       dish_id: dishId.optional(), quantity: z.number().int().min(1).max(99).optional(),
       items: z.array(z.strictObject({ dish_id: dishId, quantity: z.number().int().min(1).max(99) })).min(2).max(12).optional(),
-      operation: z.enum(['add', 'set', 'remove', 'swap']).optional(), replacement_dish_id: dishId.optional(),
-      expected_version: version.optional(), constraints: filters.strict().optional(),
+      operation: z.enum(['add', 'set', 'remove', 'swap', 'replace_cart']).optional(), replacement_dish_id: dishId.optional(),
+      expected_version: version.optional(), expected_total_paise: z.number().int().positive().optional(), constraints: filters.strict().optional(),
       request_id: z.string().min(1).max(100).optional(), budget_challenge: uuid.optional(),
     }).strict().refine(input => input.items
       ? !input.dish_id && (!input.operation || input.operation === 'add') && input.quantity === undefined && !input.replacement_dish_id
-      : !!input.dish_id), outputSchema: cart, annotations: mutation,
+      : !!input.dish_id && (input.operation !== 'replace_cart' || (input.expected_version !== undefined && input.expected_total_paise !== undefined))), outputSchema: cart, annotations: mutation,
   }, input => call(async () => result(cart, await commerce.editCart(user.id, editSchema.parse({
     dishId: input.dish_id,
     ...(input.items && { items: input.items.map(item => ({ dishId: item.dish_id, quantity: item.quantity })) }),
     ...Object.fromEntries(Object.entries({
       quantity: input.quantity, operation: input.operation, replacementDishId: input.replacement_dish_id,
-      expectedVersion: input.expected_version, constraints: input.constraints ? inputConstraints(input.constraints) : undefined,
+      expectedVersion: input.expected_version, expectedTotalPaise: input.expected_total_paise,
+      constraints: input.constraints ? inputConstraints(input.constraints) : undefined,
       requestId: input.request_id, budgetChallenge: input.budget_challenge,
     }).filter(([, value]) => value !== undefined)),
   })))))
