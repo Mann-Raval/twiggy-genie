@@ -9,6 +9,7 @@ import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
 import { useDictation } from './useDictation'
 import { useReadAloud } from './useReadAloud'
 import { AssistantConnection } from './AssistantConnection'
+import { GroupInvite } from './GroupOrder'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 
@@ -68,6 +69,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
   const composer = useRef<HTMLTextAreaElement>(null)
   const lastReply = useRef<HTMLDivElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
+  const cartVersion = useRef<number | null>(null)
   const following = useRef(true)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
@@ -113,7 +115,14 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       void fetch('/api/cart').then(async response => {
         if (!response.ok) return
         const snapshot: ChatCart = await response.json()
-        if (mounted && !active.current) setCart(old => !old || snapshot.version >= old.version ? snapshot : old)
+        if (!mounted || active.current || (cartVersion.current !== null && snapshot.version < cartVersion.current)) return
+        if (cartVersion.current !== null && snapshot.version > cartVersion.current) {
+          setApproval(null)
+          setPortionOptions([])
+          setAnnouncement('Your cart was updated. Review it before checkout.')
+        }
+        cartVersion.current = snapshot.version
+        setCart(snapshot)
       }).catch(() => {})
     }
     refreshCart()
@@ -179,6 +188,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       })
       const updated = await response.json().catch(() => null)
       if (!response.ok || !updated) throw new Error(updated?.error ?? 'Couldn’t update your cart. Try again.')
+      cartVersion.current = updated.version
       setCart(updated)
       setApproval(null)
       setPortionOptions([])
@@ -219,7 +229,10 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       await consumeStream(response, event => {
         if (event.type === 'delta') setStreaming(previous => previous + event.text)
         if (event.type === 'trace') setTrace(previous => [...previous, event])
-        if (event.type === 'cart') setCart(event.cart)
+        if (event.type === 'cart') {
+          cartVersion.current = event.cart.version
+          setCart(event.cart)
+        }
         if (event.type === 'approval') setApproval(event.approval)
         if (event.type === 'choice') setPortionOptions(event.options)
         if (event.type === 'order') setOrder(event.order)
@@ -274,6 +287,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         setSheetOpen(false)
         void submit({ type: 'message', text: 'Review my cart' })
       }}>Review cart</button>}
+      <GroupInvite disabled={busy || Boolean(cart.blocker)} />
       <button className="text-button cart-clear" type="button" disabled={busy} onClick={() => {
         setCartError('')
         clearVersion.current = cart.version
@@ -382,7 +396,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         <button className="text-button" type="button" onClick={onSignIn}>Edit preferences</button>
       </section>}
     </aside>
-    <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={() => setSheetOpen(false)}>
+    <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={event => { if (event.currentTarget === event.target) setSheetOpen(false) }}>
       <button className="close" onClick={() => setSheetOpen(false)} aria-label="Close cart"><X size={21} /></button><div className="slip">{slip}</div>
     </dialog>
     <dialog className="reset-chat-dialog" ref={resetDialog} aria-labelledby="reset-chat-title" onCancel={event => { if (busy) event.preventDefault() }}>

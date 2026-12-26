@@ -37,7 +37,7 @@ Follow [the visual and motion specification](DESIGN.md). Build the ordering scre
 
 ## Scope if time gets tight
 
-Protect the complete ordering path, deployment, tests and walkthrough. Streaming and readable traces ship with chat. Live order updates via SSE and “Order my usual” from delivered orders are verified on the hosted app. Voice ordering uses browser dictation, editable drafts, and on-demand reply playback. Common Roman Hinglish phrases use the same search and checkout flows. Meal suggestions use India time and the live catalogue. Shared carts and weather remain optional extensions. Shared carts would require a separate permission model.
+Protect the complete ordering path, deployment, tests and walkthrough. Streaming and readable traces ship with chat. Live order updates via SSE and “Order my usual” from delivered orders are verified on the hosted app. Voice ordering uses browser dictation, editable drafts, and on-demand reply playback. Common Roman Hinglish phrases use the same search and checkout flows. Meal suggestions use India time and the live catalogue. Guests can add eligible dishes through a one-restaurant invitation while the host retains checkout control.
 
 ## Submission rehearsal
 

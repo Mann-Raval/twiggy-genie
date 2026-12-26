@@ -14,8 +14,8 @@ Signed-in users can also select **Connect an assistant** in Live Chat. It issues
 | --- | --- |
 | Core | Signup, delivery profile, seeded catalogue and ETA, carts, checkout, cancellation, simulated tracking, eight authenticated MCP tools, and the evaluation runner |
 | Genie | Scrollable live chat with a pinned composer, tool trace, cart quantity controls, portion choices, order memory, live tracking, voice input and reply playback, and common Roman Hinglish commands |
-| Context | Live meal suggestions by time of day in India |
-| Optional extensions | Group carts and weather suggestions remain open |
+| Explore | Browse open restaurants and eligible menus by city, dish, cuisine, price, ETA, and spice. Pick a listing to review it in Live Chat. |
+| Context and group orders | Live suggestions by India time. Invite friends to add to a one-restaurant cart through a private one-hour link. The host reviews and places the order. |
 
 ## Run locally
 
@@ -25,6 +25,8 @@ Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if exec
 2. Run `npm ci`, then `npm run db:seed`. The seed applies the migrations and upserts 120 restaurants and 3,000 dishes.
 3. Run `npm run dev` and open [localhost:5173](http://localhost:5173). The web app proxies API calls to port 3000.
 4. Create an account from the homepage to test Live Chat. For an account-free sample, open **Guided tour**, select the example request, then try “Make it two” and approve the budget edit. Confirm the sample order to see its receipt.
+
+For group ordering, add a dish, select **Invite friends** in the cart, and open the private invitation in a separate browser session. Guests can add eligible dishes while the link is active. They see the menu and an addition receipt. The host sees the updated cart and creates a fresh preview before checkout. Clearing the cart, switching restaurants, or placing the order closes the current invitation.
 
 Local data is stored in `.local/postgres` using PGlite. Stop the dev server before running a seed or migration against that directory. To use PostgreSQL, copy `.env.example` to `.env` and set `DATABASE_URL`. Production requires that URL and HTTPS for session cookies. The API serves the built frontend from `dist/` after `npm run build`.
 

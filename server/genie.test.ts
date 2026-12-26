@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { test, type TestContext } from 'node:test'
 import { eq } from 'drizzle-orm'
@@ -917,6 +918,50 @@ test('Spoken requests to place the current cart reopen checkout without placing 
   assertNoOrder(stale)
   assert((await message('yes', user)).some(event => event.type === 'order'))
   assertNoOrder(await message('yes', user))
+})
+
+test('shared guests may add eligible dishes while the host alone previews and places the order', async t => {
+  const { host, turn, message, approval } = await startGenie(t, async () => {
+    assert.fail('A shared checkout should work without the model')
+  })
+  const signup = await fetch(host + '/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+    email: 'shared-host@example.test', password: 'Shared cart test password', address: 'Test address', city: 'Hyderabad',
+    diet: 'jain', allergens: ['tree_nut'], budget: 650,
+  }) })
+  assert.equal(signup.status, 201)
+  const headers = { Cookie: signup.headers.get('set-cookie')!.split(';')[0], 'Content-Type': 'application/json' }
+  const selected = await turn({ type: 'selection', dishId: 'D1731', restaurantId: 'R070' }, headers)
+  const firstPreview = approval(selected)
+  assert.equal(firstPreview?.totalPaise, 27000)
+  const invitation = await fetch(host + '/group/invite', { method: 'POST', headers })
+  assert.equal(invitation.status, 201)
+  const { token } = await invitation.json()
+  const guest = { Authorization: `Group ${token}`, 'Content-Type': 'application/json' }
+  const menu = await (await fetch(host + '/group/menu', { headers: guest })).json()
+  assert.equal(menu.restaurant.name, 'Biryani Hub 70')
+  assert(menu.dishes.some((dish: { id: string }) => dish.id === 'D1744'))
+  assert(!menu.dishes.some((dish: { id: string }) => dish.id === 'D1742'))
+  assert.deepEqual(Object.keys(menu).sort(), ['dishes', 'restaurant'])
+  assert.equal((await fetch(host + '/cart', { headers: guest })).status, 401)
+  assert.equal((await fetch(host + '/orders/preview', { method: 'POST', headers: guest })).status, 401)
+  const add = (dishId: string, requestId = randomUUID()) => fetch(host + '/group/items', {
+    method: 'POST', headers: guest, body: JSON.stringify({ dishId, requestId }),
+  })
+  assert.equal((await add('D1134')).status, 409)
+  assert.equal((await add('D1742')).status, 409)
+  const requestId = randomUUID()
+  assert.equal((await add('D1744', requestId)).status, 204)
+  assert.equal((await add('D1744', requestId)).status, 204)
+  const overBudget = await add('D1744')
+  assert.equal(overBudget.status, 409)
+  assert.equal((await overBudget.json()).profileBudgetPaise, undefined)
+  assert((await turn({ type: 'approve', approvalId: firstPreview.id }, headers)).some(event => event.type === 'error'))
+  const fresh = approval(await message('Review my cart', headers))
+  assert.equal(fresh?.totalPaise, 60800)
+  assert.deepEqual(fresh.quote?.lines.map(line => [line.dishId, line.quantity]), [['D1731', 1], ['D1744', 1]])
+  assert((await message('yes', headers)).some(event => event.type === 'order'))
+  assert.equal((await fetch(host + '/group/menu', { headers: guest })).status, 404)
+  assert.equal((await add('D1744')).status, 404)
 })
 
 test('Genie keeps a suggested listing through an ingredients question and shows one checkout prompt', async t => {

@@ -57,6 +57,14 @@ export const carts = pgTable('carts', {
   constraints: jsonb().$type<Constraints>().notNull(),
 })
 
+export const groupInvites = pgTable('group_invites', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  digest: text().notNull().unique(),
+  restaurantId: text('restaurant_id').notNull().references(() => restaurants.id),
+  profileRevision: integer('profile_revision').notNull(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+})
+
 export const previews = pgTable('order_previews', {
   id: uuid().primaryKey().defaultRandom(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

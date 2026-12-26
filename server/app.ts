@@ -44,6 +44,7 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   const evalLimit = rateLimit({ limit: 240, windowMs: 60_000, standardHeaders: 'draft-8' })
   const chatLimit = rateLimit({ limit: 40, windowMs: 60_000, standardHeaders: 'draft-8' })
   const assistantLimit = rateLimit({ limit: 10, windowMs: 60_000, standardHeaders: 'draft-8' })
+  const groupLimit = rateLimit({ limit: 45, windowMs: 60_000, standardHeaders: 'draft-8' })
   const dummyHash = hash(randomBytes(32))
 
   async function issue(userId: string, kind: 'session' | 'bearer', label: string, duration: number, store: Pick<Database, 'insert'> = db) {
@@ -187,6 +188,47 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     throw new CommerceError(401, 'UNAUTHENTICATED', 'A valid session or bearer token is required.')
   }
   const uuid = z.string().uuid()
+  app.get('/api/group/invite', groupLimit, async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to view a group invitation.' })
+    return res.json(await commerce.groupStatus(session.user.id))
+  })
+  app.post('/api/group/invite', groupLimit, async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to invite friends.' })
+    const token = randomBytes(32).toString('base64url')
+    const info = await commerce.openGroup(session.user.id, digestToken(token))
+    return res.status(201).json({ ...info, token })
+  })
+  app.delete('/api/group/invite', groupLimit, async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to close a group invitation.' })
+    await commerce.closeGroup(session.user.id)
+    return res.sendStatus(204)
+  })
+  async function guestInvite(req: express.Request) {
+    const token = /^Group ([A-Za-z0-9_-]{43})$/.exec(req.get('Authorization') ?? '')?.[1]
+    if (!token) throw new CommerceError(404, 'INVITE_CLOSED', 'Open a valid group invitation to continue.')
+    const digest = digestToken(token)
+    return { digest, owner: await commerce.groupOwner(digest) }
+  }
+  app.get('/api/group/menu', groupLimit, async (req, res) => {
+    const { digest, owner } = await guestInvite(req)
+    res.json(await commerce.groupMenu(owner, digest))
+  })
+  app.post('/api/group/items', groupLimit, async (req, res) => {
+    const { digest, owner } = await guestInvite(req)
+    const { dishId, requestId } = z.strictObject({ dishId: z.string().regex(/^D\d{4}$/), requestId: uuid }).parse(req.body)
+    try {
+      await commerce.editCart(owner, editSchema.parse({ dishId, requestId: `group:${digest.slice(0, 12)}:${requestId}` }), digest)
+    } catch (error) {
+      if (error instanceof CommerceError && error.code === 'BUDGET_EXCEEDED') {
+        throw new CommerceError(409, error.code, 'That addition exceeds the host’s current order budget.')
+      }
+      throw error
+    }
+    res.sendStatus(204)
+  })
   app.get('/api/chat', async (req, res) => {
     const user = await actor(req)
     const [latest] = await db.select({ id: orders.id }).from(orders).where(eq(orders.userId, user.id))

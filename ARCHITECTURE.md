@@ -78,6 +78,8 @@ Expose exactly these tools. Define strict Zod input **and** output schemas, deri
 
 The account’s assistant setup issues one 24-hour MCP bearer credential. Creating a replacement revokes the old credential in the same transaction. The browser can fetch expiration metadata or revoke access, and only the creation response carries the raw token. The token uses the same owner scope, profile checks, and confirmation rules as other MCP credentials.
 
+Explore reads the authenticated catalogue and passes selected dish and restaurant IDs through Genie’s existing MCP cart flow. A guest group invite uses a separate, expiring credential stored as a digest. It is bound to one restaurant and the host’s profile revision. Guest additions use the host’s cart transaction and constraints, and invalidate older previews. Only a signed-in host can create or revoke invitations. Checkout remains authenticated and requires its own confirmation.
+
 | Tool | Main inputs | Output |
 |---|---|---|
 | search_restaurants | optional query, cuisine, diet, exclusions, price, rating, spice, ETA, cursor | eligible restaurants, matching dishes, ETA, next cursor |

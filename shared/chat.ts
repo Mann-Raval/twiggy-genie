@@ -6,6 +6,7 @@ export const chatInput = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('approve'), approvalId: z.string().uuid() }),
   z.strictObject({ type: z.literal('quantity'), dishId: z.string().regex(/^D\d{4}$/), quantity: z.number().int().min(1).max(99),
     expectedVersion: z.number().int().nonnegative() }),
+  z.strictObject({ type: z.literal('selection'), dishId: z.string().regex(/^D\d{4}$/), restaurantId: z.string().regex(/^R\d{3}$/) }),
 ])
 
 export type ChatInput = z.infer<typeof chatInput>

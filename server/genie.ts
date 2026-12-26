@@ -165,7 +165,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id
           : previous.kind === 'replace' ? approveSwitch.test(intent) || approveReplacement.test(intent) : affirm.test(intent))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
-        const userText = input.type === 'message' ? input.text : input.type === 'quantity' ? `Change cart quantity to ${input.quantity}.` : 'Yes, confirm.'
+        const userText = input.type === 'message' ? input.text : input.type === 'quantity' ? `Change cart quantity to ${input.quantity}.`
+          : input.type === 'selection' ? 'Add my selection from Explore.' : 'Yes, confirm.'
         messages = [...withInterruptionNotice(messages), { role: 'user', text: userText, deliveryCity: city }]
         const chatAllergens = [...new Set(messages.flatMap(message => {
           const allergy = message.role === 'user' ? parseCuisineAllergy(message.text) : null
@@ -442,7 +443,19 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = !searchElsewhere && named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (input.type === 'quantity') {
+          if (input.type === 'selection') {
+            const menu = await execute('get_menu', { restaurant_id: input.restaurantId })
+            const venue = menu.restaurant as { name: string } | undefined
+            const dish = (menu.dishes as (MenuDish & { eligible: boolean })[] | undefined)?.find(item => item.id === input.dishId)
+            if (!venue || !dish?.eligible) text('This listing is unavailable with your current delivery profile.')
+            else if (cart.lines.length && cart.quote?.restaurantId !== input.restaurantId) {
+              await offerSwitch([{ dishId: dish.id, quantity: 1 }])
+            } else {
+              const edit = await execute('add_to_cart', { dish_id: dish.id })
+              if (changed) text(`I added **${dish.name}** from **${venue.name}** to your cart.`)
+              else if (!budget.approval) text(cartEditError(edit, 'That dish could not be added.'))
+            }
+          } else if (input.type === 'quantity') {
             const item = cart.quote?.lines.find(line => line.dishId === input.dishId)
             if (input.expectedVersion !== cart.version || !item) text('The cart changed. Review the current items before editing the quantity.')
             else {

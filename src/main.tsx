@@ -6,6 +6,8 @@ import '@fontsource-variable/fraunces'
 import { allergens, cities, diets } from '../shared/profile'
 import { LiveGenie } from './LiveGenie'
 import { Orders } from './Orders'
+import { Explore } from './Explore'
+import { GroupGuest } from './GroupOrder'
 import { OrderingGuide, Welcome } from './Welcome'
 import { demoMeals, type DemoMeal } from './demo-meals'
 import { Receipt } from './Receipt'
@@ -34,7 +36,9 @@ function App() {
   const path = window.location.pathname.replace(/\/$/, '')
   const viewingOrders = path === '/orders'
   const viewingTour = path === '/tour'
-  const live = !viewingOrders && !viewingTour
+  const viewingExplore = path === '/explore'
+  const viewingGroup = path === '/group'
+  const live = !viewingOrders && !viewingTour && !viewingExplore && !viewingGroup
   const { theme, toggleTheme } = useTheme()
   const [profile, setProfile] = useState<Profile | null>(null)
   const [stage, setStage] = useState<Stage>('empty')
@@ -46,7 +50,7 @@ function App() {
   const [slipOpen, setSlipOpen] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
   const cartDialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => { void api<Profile>('/api/profile').then(setProfile).catch(() => {}) }, [])
+  useEffect(() => { if (!viewingGroup) void api<Profile>('/api/profile').then(setProfile).catch(() => {}) }, [viewingGroup])
   useEffect(() => {
     const dialog = cartDialog.current
     if (slipOpen && dialog && !dialog.open) dialog.showModal()
@@ -95,6 +99,8 @@ function App() {
     </>
   }
 
+  if (viewingGroup) return <GroupGuest />
+
   return <>
     <header className="topbar">
       <div className="top-content">
@@ -102,6 +108,7 @@ function App() {
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
         <nav className="mode-nav" aria-label="Main navigation">
           <a className="mode-link" href={live ? '/tour' : '/'}>{live ? 'Guided tour' : 'Live chat'}</a>
+          {profile && <a className="mode-link explore-link" aria-current={viewingExplore ? 'page' : undefined} href="/explore">Explore</a>}
           {live && profile && <a className="mode-link" href="/orders">Orders</a>}
         </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
@@ -111,6 +118,7 @@ function App() {
       </div>
     </header>
     {viewingOrders ? <Orders key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} />
+      : viewingExplore ? <Explore profile={profile} onSignIn={() => setAccountOpen(true)} />
       : live ? <LiveGenie key={profile?.city ?? 'guest'} profile={profile} onSignIn={() => setAccountOpen(true)} /> : <>
     <main className="layout">
       <section className="conversation" aria-label="Guided ordering tour">

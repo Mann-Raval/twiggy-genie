@@ -14,7 +14,7 @@ if (process.env.SEED_ON_START === '1' && await ensureCatalogue(database.db)) {
 const app = createApp(database.db, production, process.env.TRUST_PROXY === '1')
 const frontend = resolve('dist')
 app.use(express.static(frontend))
-app.get(['/', '/profile', '/orders', '/tour'], (_req, res) => res.sendFile('index.html', { root: frontend }))
+app.get(['/', '/profile', '/orders', '/tour', '/explore', '/group'], (_req, res) => res.sendFile('index.html', { root: frontend }))
 const server = app.listen(Number(process.env.PORT || 3000), () => console.log('Twiggy API ready'))
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => server.close(() => { void database.close() }))
