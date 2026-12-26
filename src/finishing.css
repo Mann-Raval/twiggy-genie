@@ -41,8 +41,11 @@
 .workspace-heading { display: flex; flex: none; justify-content: space-between; align-items: center; gap: 8px 14px; padding: 13px 19px; border-bottom: 1px solid var(--line); }
 .workspace-heading h1 { font-size: clamp(1.2rem, 3vw, 1.65rem); }
 .workspace-heading p { font-size: .83rem; color: var(--muted); }
-.workspace-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; min-height: 40px; padding: 6px 12px; font-size: .88rem; font-weight: 700; }
+.workspace-action { display: inline-flex; align-items: center; justify-content: center; gap: 7px; background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; min-height: 44px; padding: 7px 13px; font-size: .88rem; font-weight: 700; text-decoration: none; }
 .workspace-action:hover:not(:disabled), .quantity-stepper button:hover:not(:disabled) { background: var(--soft); }
+.workspace-action:disabled { opacity: .6; }
+.workspace-action.action-danger { color: var(--warm); }
+.orders-empty { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .workspace-transcript { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-gutter: stable; padding-inline: 19px 12px; }
 .workspace-transcript .live-thread { padding-block: 16px; }
 .workspace-transcript .welcome { margin-block: 16px 0; }
@@ -54,7 +57,7 @@
 .workspace-preferences { border: 1px solid var(--line); border-radius: 15px; padding: 15px 19px; background: var(--paper); }
 .workspace-preferences h2 { font-size: 1.1rem; margin-bottom: 7px; }
 .workspace-preferences p { font-size: .86rem; margin-block: 5px; overflow-wrap: anywhere; }
-.workspace-preferences .text-button { padding-inline: 0; }
+.workspace-preferences .workspace-action { margin-top: 8px; }
 .cart-item + .cart-item { border-top: 1px solid var(--line); margin-top: 10px; }
 .cart-line-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .cart-slip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 9px; }
@@ -84,7 +87,7 @@
 .explore-filters { display: grid; grid-template-columns: minmax(180px, 1.65fr) repeat(4, minmax(102px, 1fr)); gap: 12px; padding: 16px; border: 1px solid var(--line); background: var(--paper); border-radius: 16px; }
 .explore-filters label { display: grid; gap: 5px; font-size: .86rem; font-weight: 650; min-width: 0; }
 .explore-filters :is(input,select) { width: 100%; min-width: 0; min-height: 42px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--ink); }
-.explore-actions { display: flex; gap: 10px; grid-column: 1 / -1; align-items: center; }
+.explore-actions { display: flex; flex-wrap: wrap; gap: 10px; grid-column: 1 / -1; align-items: center; }
 .explore-actions button { display: inline-flex; align-items: center; gap: 6px; }
 .explore-count { margin-block: 13px; }
 .explore-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 15px; }
@@ -96,6 +99,7 @@
 .explore-meta span { display: inline-flex; align-items: center; gap: 4px; }
 .explore-dish { display: flex; justify-content: space-between; align-items: center; gap: 10px; border-top: 1px solid var(--line); padding: 10px 0; }
 .explore-dish p { margin: 3px 0 0; color: var(--muted); font-size: .87rem; }
+.explore-venue > .workspace-action { margin-top: 5px; }
 .explore-menu { max-height: min(85dvh, 860px); }
 .group-page { width: min(100%, 780px); margin-inline: auto; padding: 20px; }
 .group-menu { margin-top: 18px; }
@@ -186,7 +190,7 @@
 .account-content fieldset legend { font-size: .85rem; font-weight: 650; }
 .account-content fieldset label { padding: 2px 8px; border-radius: 8px; background: var(--soft); font-size: .82rem; font-weight: 550; }
 .account-content input[type=checkbox] { accent-color: #176044; }
-.account-content > .text-button { margin-top: 6px; padding-inline: 0; text-underline-offset: 4px; color: var(--warm); }
+.account-content > .workspace-action { margin-top: 6px; }
 @media (prefers-reduced-motion: no-preference) {
   .account-dialog[open] { animation: dialog-rise .24s cubic-bezier(.2,.7,.3,1) both; }
 }

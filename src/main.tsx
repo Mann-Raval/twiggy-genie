@@ -109,7 +109,7 @@ function App() {
         <nav className="mode-nav" aria-label="Main navigation">
           <a className="mode-link" href={live ? '/tour' : '/'}>{live ? 'Guided tour' : 'Live chat'}</a>
           {profile && <a className="mode-link explore-link" aria-current={viewingExplore ? 'page' : undefined} href="/explore">Explore</a>}
-          {live && profile && <a className="mode-link" href="/orders">Orders</a>}
+          {live && profile && <a className="mode-link" aria-current={viewingOrders ? 'page' : undefined} href="/orders">Orders</a>}
         </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
@@ -137,14 +137,14 @@ function App() {
             {stage === 'blocked' ? <>
               <h2>Two would cost {doubled}.</h2><p>Your limit is under {rupees(meal.budget)}. The slip still has one item.</p>
               <button className="primary" onClick={() => { setQuantity(2); setStage('preview') }}>Raise limit to {doubled} and update cart</button>
-              <button className="text-button" onClick={() => setStage('preview')}>Keep one</button>
+              <button className="workspace-action" onClick={() => setStage('preview')}>Keep one</button>
             </> : stage === 'placed' ? <>
               <h2>Your sample receipt is ready</h2><p>{quantity} × {meal.name} · {total}</p>
-              <button className="text-button" onClick={() => { setStage('empty'); setNotice('') }}>Start over</button>
+              <button className="workspace-action" onClick={() => { setStage('empty'); setNotice('') }}>Start over</button>
             </> : <>
               <h2>Review your order</h2><p>{quantity} × {meal.name} · {total} · {meal.eta} min</p>
               <button className="primary" onClick={() => setStage('placed')}>Confirm sample order · {total}</button>
-              {quantity === 1 && <button className="text-button" onClick={doubleQuantity}>Make it two</button>}
+              {quantity === 1 && <button className="workspace-action" onClick={doubleQuantity}>Make it two</button>}
             </>}
           </section>
         </div>}
@@ -237,11 +237,11 @@ function Account({ profile, onProfile, onClose }: { profile: Profile | null; onP
       {error && <p role="alert" className="notice">{error}</p>}
       <button className="primary" disabled={busy}>{profile ? 'Save profile' : signup ? 'Create account' : 'Sign in'}</button>
     </form>
-    {profile ? <button className="text-button" disabled={busy} onClick={async () => {
+    {profile ? <button className="workspace-action action-danger" disabled={busy} onClick={async () => {
       setBusy(true)
       try { await api('/api/auth/logout', 'POST'); onProfile(null); onClose() }
       catch { setError('Could not sign out. Try again.'); setBusy(false) }
-    }}>Sign out</button> : <button className="text-button" disabled={busy} onClick={() => { setSignup(!signup); setError(''); setShowPassword(false) }}>{signup ? 'Already have an account? Sign in' : 'Create an account'}</button>}
+    }}>Sign out</button> : <button className="workspace-action" disabled={busy} onClick={() => { setSignup(!signup); setError(''); setShowPassword(false) }}>{signup ? 'Already have an account? Sign in' : 'Create an account'}</button>}
     </section>
     </div>
   </dialog>

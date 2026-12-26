@@ -58,7 +58,7 @@ export function GroupInvite({ disabled }: { disabled: boolean }) {
         {!shareUrl && <button type="button" className="primary" disabled={busy || !invite} onClick={() => void update('POST')}>
           {invite?.expiresAt ? 'Replace link' : 'Create invitation'}
         </button>}
-        {invite?.expiresAt && <button type="button" className="text-button" disabled={busy} onClick={() => void update('DELETE')}>Stop sharing</button>}
+        {invite?.expiresAt && <button type="button" className="workspace-action" disabled={busy} onClick={() => void update('DELETE')}>Stop sharing</button>}
       </div>
       {copied && <p role="status">Link copied.</p>}
       {error && <p className="notice" role="alert">{error}</p>}

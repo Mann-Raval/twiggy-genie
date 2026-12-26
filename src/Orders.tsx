@@ -98,9 +98,9 @@ export function Orders({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: ()
   const currentStep = deliverySteps.findIndex(([code]) => code === tracked?.status)
   return <main className="orders-page">
     <h1>Your orders</h1>
-    {error && <p className="notice" role="alert">{error} <button className="text-button" onClick={() => void loadOrders(0)}>Try again</button></p>}
+    {error && <p className="notice" role="alert">{error} <button className="workspace-action" onClick={() => void loadOrders(0)}>Try again</button></p>}
     {loading && !orders.length && <p role="status">Loading your orders…</p>}
-    {!loading && !error && !orders.length && !tracked && !selectedId && <p>No orders yet. <a href="/">Order with Genie</a></p>}
+    {!loading && !error && !orders.length && !tracked && !selectedId && <section className="approval orders-empty"><p>No orders yet.</p><a className="workspace-action" href="/">Order with Genie</a></section>}
     <div className="orders-grid">
       {orders.length > 0 && <nav className="orders-list" aria-label="Order history">
         {orders.map(order => <button key={order.orderId} type="button" className="order-list-item"
@@ -109,7 +109,7 @@ export function Orders({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: ()
           <span>{orderStatusLabel(tracked?.orderId === order.orderId ? tracked.status : order.status)} · {formatRupees(order.totalPaise)}</span>
           {order.placedAt && <time dateTime={order.placedAt}>{orderDate(order.placedAt)}</time>}
         </button>)}
-        {nextOffset !== null && <button className="text-button" disabled={loading}
+        {nextOffset !== null && <button className="workspace-action" disabled={loading}
           onClick={() => void loadOrders(nextOffset)}>Load earlier orders</button>}
       </nav>}
       {detailError && <p className="notice" role="alert">{detailError}</p>}

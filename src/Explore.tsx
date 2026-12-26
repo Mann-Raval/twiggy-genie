@@ -88,7 +88,7 @@ export function Explore({ profile, onSignIn }: { profile: { city: string; budget
         <label>Max ETA (min)<input name="maxEta" type="number" min="1" max="300" placeholder="Any" /></label>
         <label>Spice<select name="minSpice"><option value="">Any level</option><option value="3">3/5 or above</option><option value="4">4/5 or above</option></select></label>
         <div className="explore-actions"><button className="primary" type="submit"><Search size={16} aria-hidden="true" /> Find dishes</button>
-          <button className="text-button" type="reset" onClick={() => setFilters('')}><SlidersHorizontal size={15} aria-hidden="true" /> Reset</button></div>
+          <button className="workspace-action" type="reset" onClick={() => setFilters('')}><SlidersHorizontal size={15} aria-hidden="true" /> Reset filters</button></div>
       </form>
       {error && <p className="notice" role="alert">{error}</p>}
       {loading ? <p role="status">Finding dishes…</p> : !error && <p role="status" className="muted explore-count">{results.length ? `${results.length} ${results.length === 1 ? 'restaurant' : 'restaurants'}` : 'No matches. Try changing a search filter.'}</p>}
@@ -100,7 +100,7 @@ export function Explore({ profile, onSignIn }: { profile: { city: string; budget
           <div><strong>{dish.name}</strong><p>{money(dish.pricePaise)} · {dish.etaMinutes} min</p></div>
           <button type="button" className="workspace-action" disabled={adding} aria-label={`Add ${dish.name} from ${venue.name}`} onClick={() => void add(venue, dish)}>Add</button>
         </div>)}
-        <button className="text-button" type="button" disabled={adding} onClick={() => setSelected(venue)}>View menu<span className="sr-only"> from {venue.name}</span></button>
+        <button className="workspace-action" type="button" disabled={adding} onClick={() => setSelected(venue)}>View menu<span className="sr-only"> from {venue.name}</span></button>
       </article>)}</div>}
     </>}
     <dialog ref={dialog} className="assistant-dialog explore-menu" aria-labelledby="explore-menu-title" onClose={() => setSelected(null)} onCancel={event => { if (adding) event.preventDefault() }}>

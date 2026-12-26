@@ -11,17 +11,17 @@ export function Welcome({ onTry, onSignIn, disabled, showGuide }: {
       {onTry ? <>
         {!showGuide && <p>Type your own meal request or start with an example below.</p>}
         <button className="suggestion" disabled={disabled} onClick={() => onTry(samplePrompt)}>{samplePrompt}<span><ArrowUpRight size={19} /></span></button>
-        <div className="meal-examples" aria-label="More meal examples">
+        {showGuide && <div className="meal-examples" aria-label="More meal examples">
           {demoMeals.slice(1).map(meal => <button type="button" key={meal.id} disabled={disabled} onClick={() => onTry(meal.prompt)}>
             {meal.label}<ArrowUpRight size={14} aria-hidden="true" />
           </button>)}
-        </div>
+        </div>}
       </> : <>
         <p>Find a meal that fits your diet, budget, and delivery time.</p>
         <blockquote className="welcome-example">{samplePrompt}</blockquote>
         <button className="primary" onClick={onSignIn}>Sign in to order</button>
       </>}
-      {showGuide && <a className="guide-link" href="#ordering-guide">How ordering works <ArrowDown size={15} /></a>}
+      {showGuide && <a className="workspace-action guide-link" href="#ordering-guide">How ordering works <ArrowDown size={15} aria-hidden="true" /></a>}
     </div>
     <div className="plate-scene" aria-hidden="true">
       <div className="plate-depth">

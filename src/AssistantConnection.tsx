@@ -71,7 +71,7 @@ export function AssistantConnection() {
           ? <button type="button" className="primary" disabled={busy} onClick={() => void copy(configuration, 'Cursor configuration')}><Copy size={16} aria-hidden="true" /> Copy Cursor config</button>
           : <button type="button" className="primary" disabled={busy || !connection} onClick={() => void update('POST')}>{connection?.expiresAt ? 'Replace connection token' : 'Create connection token'}</button>}
         {connection?.token && <button type="button" className="workspace-action" onClick={() => setRevealed(value => !value)}>{revealed ? 'Hide configuration' : 'Show configuration'}</button>}
-        {connection?.expiresAt && <button type="button" className="text-button" disabled={busy} onClick={() => void update('DELETE')}>Revoke connection</button>}
+        {connection?.expiresAt && <button type="button" className="workspace-action" disabled={busy} onClick={() => void update('DELETE')}>Revoke connection</button>}
       </div>
       {revealed && <textarea className="assistant-config" aria-label="Cursor MCP configuration" readOnly value={configuration} rows={9} />}
       {status && <p role="status">{status}</p>}

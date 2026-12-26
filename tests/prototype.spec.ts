@@ -80,6 +80,8 @@ test('live chat renders streamed cart and sends the current approval ID', async 
     return route.fulfill({ contentType: 'application/x-ndjson', body: events.map(event => JSON.stringify(event)).join('\n') + '\n' })
   })
   await page.goto('/?live=1')
+  await expect(page.getByRole('button', { name: 'Order my usual' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Dal Makhani', exact: true })).toHaveCount(0)
   await page.getByRole('textbox', { name: 'Message Genie' }).fill('Find a **dosa**')
   await page.getByRole('button', { name: 'Send message' }).click()
   await expect(page.getByText('Found a dosa.')).toBeVisible()
@@ -111,6 +113,8 @@ test('live chat renders streamed cart and sends the current approval ID', async 
   await page.reload()
   await expect(menu.getByRole('listitem')).toHaveCount(2)
   await expect(menu.locator('strong').last()).toHaveText('Idli sambar')
+  await expect(page.getByRole('button', { name: 'Order my usual' })).toBeEnabled()
+  await expect(page.getByRole('button', { name: 'Dal Makhani', exact: true })).toHaveCount(0)
 })
 
 test('voice pauses leave a draft, Send stops the mic, and completed replies can be read aloud', async ({ page }) => {
@@ -351,6 +355,9 @@ test('Explore hands a picked listing to checkout and a guest can add from the sh
   await page.getByRole('button', { name: 'Create account' }).click()
   await page.getByRole('link', { name: 'Explore', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Explore the menu' })).toBeVisible()
+  await page.getByLabel('Dish or restaurant').fill('Mysore Masala Dosa')
+  await page.getByRole('button', { name: 'Reset filters' }).click()
+  await expect(page.getByLabel('Dish or restaurant')).toBeEmpty()
   await page.getByLabel('Dish or restaurant').fill('Mysore Masala Dosa')
   await page.getByLabel('Max dish price (₹)').fill('300')
   await page.getByRole('button', { name: 'Find dishes' }).click()

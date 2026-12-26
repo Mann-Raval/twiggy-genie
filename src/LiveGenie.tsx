@@ -3,7 +3,6 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type Ref } from 're
 import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
 import { OrderingGuide, Welcome } from './Welcome'
-import { demoMeals } from './demo-meals'
 import { formatRupees as money } from './Receipt'
 import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
 import { useDictation } from './useDictation'
@@ -50,7 +49,6 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
   const [approval, setApproval] = useState<ChatApproval | null>(null)
   const [portionOptions, setPortionOptions] = useState<string[]>([])
   const [order, setOrder] = useState<ChatOrder | null>(null)
-  const [hasDelivered, setHasDelivered] = useState(false)
   const [trace, setTrace] = useState<ToolTrace[]>([])
   const [draft, setDraft] = useState('')
   const [streaming, setStreaming] = useState('')
@@ -108,7 +106,6 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       setApproval(snapshot.approval)
       setPortionOptions(snapshot.portionOptions ?? [])
       setConfigured(snapshot.configured)
-      setHasDelivered(snapshot.order?.status === 'DELIVERED')
     }).catch(() => { if (mounted) setError('Could not load live chat.') })
     const refreshCart = () => {
       if (active.current) return
@@ -129,10 +126,6 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
     const timer = window.setInterval(refreshCart, 4000)
     return () => { mounted = false; window.clearInterval(timer); currentRequest.current?.abort() }
   }, [signedIn])
-
-  useEffect(() => {
-    if (tracked?.status === 'DELIVERED') setHasDelivered(true)
-  }, [tracked?.status])
 
   useEffect(() => {
     const input = composer.current
@@ -288,7 +281,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         void submit({ type: 'message', text: 'Review my cart' })
       }}>Review cart</button>}
       <GroupInvite disabled={busy || Boolean(cart.blocker)} />
-      <button className="text-button cart-clear" type="button" disabled={busy} onClick={() => {
+      <button className="workspace-action action-danger cart-clear" type="button" disabled={busy} onClick={() => {
         setCartError('')
         clearVersion.current = cart.version
         clearDialog.current?.showModal()
@@ -348,7 +341,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         </section>}
         {tracked && <div className="chat-order-link">
           <span role="status">{orderStatusLabel(tracked.status)} · {money(tracked.totalPaise)}</span>
-          <a href={orderLink(tracked.orderId)}>{['DELIVERED', 'CANCELLED'].includes(tracked.status) ? 'View order' : 'Track order'}</a>
+          <a className="workspace-action" href={orderLink(tracked.orderId)}>{['DELIVERED', 'CANCELLED'].includes(tracked.status) ? 'View order' : 'Track order'}</a>
         </div>}
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
@@ -357,8 +350,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         {showLatest && <button className="workspace-action latest-reply" type="button" onClick={jumpToLatest}><ArrowDown size={15} aria-hidden="true" /> Latest reply</button>}
         <div className="meal-examples chat-actions">
           <button type="button" disabled={busy || configured === null} onClick={() => startDraft('What should I eat now?')}>Suggest a meal for now</button>
-          {messages.length > 0 && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft(demoMeals[1].prompt)}>{demoMeals[1].label}</button>}
-          {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
+          <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>
           {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {
             dictation.cancel()
             readAloud.stop()
@@ -393,7 +385,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         <p>{dietLabels[profile.diet]} · {money(profile.budget * 100)} saved budget</p>
         {profile.allergens.length > 0 && <p>Exclude {profile.allergens.map(tag => tag.replaceAll('_', ' ')).join(', ')}</p>}
         <p className="muted">Checks use menu allergen labels. Cross-contact is unknown.</p>
-        <button className="text-button" type="button" onClick={onSignIn}>Edit preferences</button>
+        <button className="workspace-action" type="button" onClick={onSignIn}>Edit preferences</button>
       </section>}
     </aside>
     <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={event => { if (event.currentTarget === event.target) setSheetOpen(false) }}>
@@ -404,7 +396,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       <p>This clears this conversation and any pending chat approval. Your cart and orders are kept.</p>
       {resetError && <p className="notice" role="alert">{resetError}</p>}
       <div>
-        <button type="button" className="text-button" disabled={busy} onClick={() => resetDialog.current?.close()}>Keep chat</button>
+        <button type="button" className="workspace-action" disabled={busy} onClick={() => resetDialog.current?.close()}>Keep chat</button>
         <button type="button" className="primary" disabled={busy} onClick={() => void startNewChat()}>Start new chat</button>
       </div>
     </dialog>
@@ -414,7 +406,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       <p>This removes every item in your cart.</p>
       {cartError && <p className="notice" role="alert">{cartError}</p>}
       <div>
-        <button type="button" className="text-button" disabled={busy} onClick={() => clearDialog.current?.close()}>Keep items</button>
+        <button type="button" className="workspace-action" disabled={busy} onClick={() => clearDialog.current?.close()}>Keep items</button>
         <button type="button" className="primary" disabled={busy} onClick={() => {
           if (clearVersion.current !== null) void removeFromCart(clearVersion.current)
         }}>Clear cart</button>
