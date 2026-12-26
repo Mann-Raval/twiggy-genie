@@ -1,5 +1,5 @@
-import { ArrowUp, Clock, Mic, Plus, ShoppingBag, Square, Trash2, Volume2, X } from 'lucide-react'
-import { memo, useEffect, useRef, useState, type Ref } from 'react'
+import { ArrowDown, ArrowUp, Clock, Mic, Minus, Plus, ShoppingBag, Square, Trash2, Volume2, X } from 'lucide-react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, ChatOrder } from '../shared/chat'
 import { OrderingGuide, Welcome } from './Welcome'
@@ -8,6 +8,7 @@ import { formatRupees as money } from './Receipt'
 import { orderLink, orderStatusLabel, useOrderTracking } from './Orders'
 import { useDictation } from './useDictation'
 import { useReadAloud } from './useReadAloud'
+import { AssistantConnection } from './AssistantConnection'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 
@@ -38,7 +39,11 @@ async function consumeStream(response: Response, consume: (event: ChatEvent) => 
   }
 }
 
-export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: () => void }) {
+type DeliveryPreferences = { diet: string; allergens: string[]; budget: number }
+const dietLabels: Record<string, string> = { veg: 'Vegetarian', nonveg: 'Non-vegetarian', jain: 'Jain', eggetarian: 'Eggetarian' }
+
+export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences | null; onSignIn: () => void }) {
+  const signedIn = Boolean(profile)
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [cart, setCart] = useState<ChatCart | null>(null)
   const [approval, setApproval] = useState<ChatApproval | null>(null)
@@ -55,12 +60,15 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const [resetError, setResetError] = useState('')
   const [cartError, setCartError] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
+  const [showLatest, setShowLatest] = useState(false)
   const sheet = useRef<HTMLDialogElement>(null)
   const resetDialog = useRef<HTMLDialogElement>(null)
   const clearDialog = useRef<HTMLDialogElement>(null)
   const clearVersion = useRef<number | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const lastReply = useRef<HTMLDivElement>(null)
+  const transcript = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
   const tracked = useOrderTracking(order)
@@ -70,6 +78,16 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   const withTranscript = (text: string) => text ? [draft.trimEnd(), text].filter(Boolean).join(' ') : draft
   const composerText = withTranscript(dictation.transcript)
   const canSend = configured !== null && !busy && composerText.trim().length > 0 && composerText.length <= 1600
+
+  function jumpToLatest() {
+    following.current = true
+    setShowLatest(false)
+    if (transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
+  }
+
+  useLayoutEffect(() => {
+    if (following.current && transcript.current) transcript.current.scrollTop = transcript.current.scrollHeight
+  }, [messages, streaming, approval, trace.length, busy, portionOptions, tracked?.status, error])
 
   function startDraft(prompt: string) {
     dictation.cancel()
@@ -139,6 +157,7 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
       setStreaming('')
       setAnnouncement('')
       setError('')
+      jumpToLatest()
       resetDialog.current?.close()
       requestAnimationFrame(() => composer.current?.focus())
     } catch (failure) {
@@ -186,10 +205,12 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     setAnnouncement('')
     setApproval(null)
     setPortionOptions([])
-    setOrder(null)
+    if (tracked && ['DELIVERED', 'CANCELLED'].includes(tracked.status)) setOrder(null)
     setTrace([])
-    setDraft('')
-    setMessages(previous => [...previous, { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.' }])
+    if (input.type === 'message') setDraft('')
+    jumpToLatest()
+    const userText = input.type === 'message' ? input.text : input.type === 'quantity' ? `Change cart quantity to ${input.quantity}.` : 'Yes, confirm.'
+    setMessages(previous => [...previous, { role: 'user', text: userText }])
     try {
       const response = await fetch('/api/chat', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input), signal: controller.signal,
@@ -223,22 +244,42 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
   }
 
   const cartCount = cart?.lines.reduce((sum, line) => sum + line.quantity, 0) ?? 0
+  function changeQuantity(dishId: string, quantity: number) {
+    if (!cart || active.current || configured === null) return
+    setSheetOpen(false)
+    void submit({ type: 'quantity', dishId, quantity, expectedVersion: cart.version })
+  }
   const slip = <>
     <div className="slip-header"><ShoppingBag size={19} /><h2>Your cart</h2><span className="cart-count" aria-live="polite">{cartCount} {cartCount === 1 ? 'item' : 'items'}</span></div>
-    {cart?.quote?.lines.map(line => <div key={line.dishId} className="slip-line cart-line">
-      <span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b>
-      <button className="cart-remove" type="button" disabled={busy} aria-label={`Remove ${line.name}`} title={`Remove ${line.name}`}
-        onClick={() => void removeFromCart(cart.version, line.dishId)}><X size={16} aria-hidden="true" /></button>
+    {cart?.quote?.lines.map(line => <div key={line.dishId} className="cart-item">
+      <div className="slip-line cart-line"><span>{line.quantity} × {line.name}</span><b>{money(line.quantity * line.unitPricePaise)}</b></div>
+      <div className="cart-line-actions">
+        <div className="quantity-stepper" role="group" aria-label={`Quantity for ${line.name}`}>
+          <button type="button" disabled={busy || configured === null || line.quantity <= 1} aria-label={`Decrease ${line.name}`}
+            onClick={() => changeQuantity(line.dishId, line.quantity - 1)}><Minus size={15} aria-hidden="true" /></button>
+          <span>{line.quantity}</span>
+          <button type="button" disabled={busy || configured === null || line.quantity >= 99} aria-label={`Increase ${line.name}`}
+            onClick={() => changeQuantity(line.dishId, line.quantity + 1)}><Plus size={15} aria-hidden="true" /></button>
+        </div>
+        <button className="cart-remove" type="button" disabled={busy} aria-label={`Remove ${line.name}`} title={`Remove ${line.name}`}
+          onClick={() => void removeFromCart(cart.version, line.dishId)}><X size={16} aria-hidden="true" /></button>
+      </div>
     </div>)}
     {!cart?.lines.length && <p className="slip-empty">{cart ? 'Your cart is empty. Ask Genie for a meal to get started.' : 'Loading your cart…'}</p>}
     {cart?.blocker && <p className="notice">{cart.blocker.message}</p>}
     {!!cart?.quote?.etaMinutes && <p className="muted"><Clock size={14} /> About {cart.quote.etaMinutes} min</p>}
     <div className="receipt-total"><span>Total</span><strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></div>
-    {cart && cartCount > 0 && <button className="text-button cart-clear" type="button" disabled={busy} onClick={() => {
-      setCartError('')
-      clearVersion.current = cart.version
-      clearDialog.current?.showModal()
-    }}><Trash2 size={16} aria-hidden="true" /> Clear cart</button>}
+    {cart && cartCount > 0 && <div className="cart-slip-actions">
+      {!approval && <button className="workspace-action" type="button" disabled={busy || configured === null || Boolean(cart.blocker)} onClick={() => {
+        setSheetOpen(false)
+        void submit({ type: 'message', text: 'Review my cart' })
+      }}>Review cart</button>}
+      <button className="text-button cart-clear" type="button" disabled={busy} onClick={() => {
+        setCartError('')
+        clearVersion.current = cart.version
+        clearDialog.current?.showModal()
+      }}><Trash2 size={16} aria-hidden="true" /> Clear cart</button>
+    </div>}
     {cartError && <p className="notice" role="alert">{cartError}</p>}
   </>
   if (!signedIn) return <main className="live-login">
@@ -246,15 +287,19 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
     <OrderingGuide />
   </main>
 
-  return <main className="layout">
-    <section className="conversation" aria-label="Genie live chat">
+  return <main className="layout live-workspace">
+    <section className="conversation workspace-chat" aria-label="Genie live chat">
+      <header className="workspace-heading">
+        <div><h1>{messages.length ? 'Live chat' : 'Genie'}</h1><p>{dietLabels[profile?.diet ?? '']}{profile && <> · {money(profile.budget * 100)} budget</>}</p></div>
+        <AssistantConnection />
+      </header>
+      <div className="workspace-transcript" aria-label="Conversation transcript" role="region" tabIndex={0} ref={transcript} onScroll={() => {
+        const element = transcript.current
+        if (!element) return
+        following.current = element.scrollHeight - element.scrollTop - element.clientHeight < 72
+        setShowLatest(!following.current)
+      }}>
       {messages.length === 0 && <Welcome disabled={configured === null} onTry={startDraft} />}
-      {messages.length > 0 && <div className="live-chat-heading">
-        <h1>Live chat</h1>
-        {!cartCount && <div className="meal-examples" aria-label="Meal examples">
-          {demoMeals.map(example => <button type="button" key={example.id} disabled={busy || configured === null} onClick={() => startDraft(example.prompt)}>{example.label}</button>)}
-        </div>}
-      </div>}
       {configured === false && <p className="notice">The meal examples work here. Free-form chat needs a model configured on the server.</p>}
       <div className="thread live-thread">
         {messages.map((message, index) => message.role === 'user'
@@ -293,9 +338,12 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         </div>}
         {error && <p className="notice" role="alert">{error}</p>}
       </div>
+      </div>
       <footer className="compose-area">
+        {showLatest && <button className="workspace-action latest-reply" type="button" onClick={jumpToLatest}><ArrowDown size={15} aria-hidden="true" /> Latest reply</button>}
         <div className="meal-examples chat-actions">
           <button type="button" disabled={busy || configured === null} onClick={() => startDraft('What should I eat now?')}>Suggest a meal for now</button>
+          {messages.length > 0 && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft(demoMeals[1].prompt)}>{demoMeals[1].label}</button>}
           {hasDelivered && cart && !cartCount && <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>}
           {messages.length > 0 && <button type="button" disabled={busy || configured === null} onClick={() => {
             dictation.cancel()
@@ -324,7 +372,16 @@ export function LiveGenie({ signedIn, onSignIn }: { signedIn: boolean; onSignIn:
         <p className="dictation-status" role="status">{dictation.status}</p>
       </footer>
     </section>
-    <aside className="slip desktop-slip" aria-label="Cart">{slip}</aside>
+    <aside className="workspace-side" aria-label="Cart">
+      <div className="slip desktop-slip">{slip}</div>
+      {profile && <section className="workspace-preferences" aria-label="Ordering preferences">
+        <h2>Ordering preferences</h2>
+        <p>{dietLabels[profile.diet]} · {money(profile.budget * 100)} saved budget</p>
+        {profile.allergens.length > 0 && <p>Exclude {profile.allergens.map(tag => tag.replaceAll('_', ' ')).join(', ')}</p>}
+        <p className="muted">Checks use menu allergen labels. Cross-contact is unknown.</p>
+        <button className="text-button" type="button" onClick={onSignIn}>Edit preferences</button>
+      </section>}
+    </aside>
     <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={() => setSheetOpen(false)}>
       <button className="close" onClick={() => setSheetOpen(false)} aria-label="Close cart"><X size={21} /></button><div className="slip">{slip}</div>
     </dialog>

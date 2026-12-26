@@ -165,7 +165,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         const approved = previous && (input.type === 'approve' ? input.approvalId === previous.id
           : previous.kind === 'replace' ? approveSwitch.test(intent) || approveReplacement.test(intent) : affirm.test(intent))
         if (input.type === 'approve' && !approved) throw new CommerceError(409, 'STALE_APPROVAL', 'That approval is no longer available. Review a fresh cart.')
-        messages = [...withInterruptionNotice(messages), { role: 'user', text: input.type === 'message' ? input.text : 'Yes, confirm.', deliveryCity: city }]
+        const userText = input.type === 'message' ? input.text : input.type === 'quantity' ? `Change cart quantity to ${input.quantity}.` : 'Yes, confirm.'
+        messages = [...withInterruptionNotice(messages), { role: 'user', text: userText, deliveryCity: city }]
         const chatAllergens = [...new Set(messages.flatMap(message => {
           const allergy = message.role === 'user' ? parseCuisineAllergy(message.text) : null
           return allergy ? [allergy.allergen] : []
@@ -441,7 +442,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = !searchElsewhere && named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (ingredientDish) {
+          if (input.type === 'quantity') {
+            const item = cart.quote?.lines.find(line => line.dishId === input.dishId)
+            if (input.expectedVersion !== cart.version || !item) text('The cart changed. Review the current items before editing the quantity.')
+            else {
+              const updated = await execute('add_to_cart', { dish_id: item.dishId, operation: 'set', quantity: input.quantity })
+              if (changed) text(`Updated **${item.name}** to ${input.quantity}.`)
+              else if (!budget.approval) text(cartEditError(updated, 'That quantity could not be updated.'))
+            }
+          } else if (ingredientDish) {
             const listing = offered.find(option => menuDishName(option.name) === ingredientDish.query &&
               (!ingredientDish.variant || menuVariant(option.name) === ingredientDish.variant))
             if (listing) {

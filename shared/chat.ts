@@ -4,6 +4,8 @@ import type { EditReceipt, Quote } from './commerce'
 export const chatInput = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('message'), text: z.string().trim().min(1).max(1600) }),
   z.strictObject({ type: z.literal('approve'), approvalId: z.string().uuid() }),
+  z.strictObject({ type: z.literal('quantity'), dishId: z.string().regex(/^D\d{4}$/), quantity: z.number().int().min(1).max(99),
+    expectedVersion: z.number().int().nonnegative() }),
 ])
 
 export type ChatInput = z.infer<typeof chatInput>

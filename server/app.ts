@@ -23,6 +23,8 @@ const digestToken = (token: string) => createHash('sha256').update(token).digest
 const serializeProfile = ({ address, city, diet, allergens, budgetPaise, deliveryPoint }: typeof users.$inferSelect) =>
   ({ address, city, diet, allergens, budget: budgetPaise / 100, ...(deliveryPoint ? { deliveryPoint } : {}) })
 const invalidLogin = { error: 'Email or password was incorrect.' }
+const assistantLabel = 'Assistant connection'
+const assistantLifetimeMs = 86400_000
 
 export function createApp(db: Database, production = false, trustProxy = false, clock?: () => Date, planner = configuredPlanner()) {
   const app = express()
@@ -41,11 +43,12 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   const authLimit = rateLimit({ limit: 20, windowMs: 15 * 60_000, standardHeaders: 'draft-8' })
   const evalLimit = rateLimit({ limit: 240, windowMs: 60_000, standardHeaders: 'draft-8' })
   const chatLimit = rateLimit({ limit: 40, windowMs: 60_000, standardHeaders: 'draft-8' })
+  const assistantLimit = rateLimit({ limit: 10, windowMs: 60_000, standardHeaders: 'draft-8' })
   const dummyHash = hash(randomBytes(32))
 
-  async function issue(userId: string, kind: 'session' | 'bearer', label: string, duration: number) {
+  async function issue(userId: string, kind: 'session' | 'bearer', label: string, duration: number, store: Pick<Database, 'insert'> = db) {
     const token = randomBytes(32).toString('base64url')
-    await db.insert(credentials).values({
+    await store.insert(credentials).values({
       digest: digestToken(token), userId, kind, label, expiresAt: new Date(Date.now() + duration),
     })
     return token
@@ -101,6 +104,37 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     const { budget, ...fields } = input.data
     const [user] = await db.insert(users).values({ ...fields, budgetPaise: Math.round(budget * 100) }).returning()
     return res.json({ token: await issue(user.id, 'bearer', 'Evaluation', 86400_000) })
+  })
+  const assistantCredential = (userId: string) => and(eq(credentials.userId, userId), eq(credentials.kind, 'bearer'), eq(credentials.label, assistantLabel))
+  app.get('/api/assistant/connection', async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to connect an assistant.' })
+    const [active] = await db.select({ expiresAt: credentials.expiresAt }).from(credentials)
+      .where(and(assistantCredential(session.user.id), gt(credentials.expiresAt, new Date())))
+    return res.json({ expiresAt: active?.expiresAt ?? null })
+  })
+  app.post('/api/assistant/connection', assistantLimit, async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to connect an assistant.' })
+    const { id } = session.user
+    const connection = await db.transaction(async tx => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update')
+      await tx.delete(credentials).where(assistantCredential(id))
+      const token = await issue(id, 'bearer', assistantLabel, assistantLifetimeMs, tx)
+      const [active] = await tx.select({ expiresAt: credentials.expiresAt }).from(credentials).where(assistantCredential(id))
+      return { token, expiresAt: active.expiresAt }
+    })
+    return res.status(201).json(connection)
+  })
+  app.delete('/api/assistant/connection', assistantLimit, async (req, res) => {
+    const session = await authenticate(req, 'session')
+    if (!session) return res.status(401).json({ error: 'Sign in to disconnect your assistant.' })
+    const { id } = session.user
+    await db.transaction(async tx => {
+      await tx.select({ id: users.id }).from(users).where(eq(users.id, id)).for('update')
+      await tx.delete(credentials).where(assistantCredential(id))
+    })
+    return res.sendStatus(204)
   })
   app.get('/api/profile', async (req, res) => {
     const actor = await authenticate(req, req.get('Authorization') ? 'bearer' : 'session')

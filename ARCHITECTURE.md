@@ -76,6 +76,8 @@ For city-only profiles use a documented fixed city point per city. Use (12.9716,
 
 Expose exactly these tools. Define strict Zod input **and** output schemas, derive JSON schemas and return structured content plus readable summaries. Use stable errors with a code, explanation and next action. Never accept user IDs from tool inputs. Provide equivalent REST operations under /api for restaurants, menus, cart, preview and orders.
 
+The account’s assistant setup issues one 24-hour MCP bearer credential. Creating a replacement revokes the old credential in the same transaction. The browser can fetch expiration metadata or revoke access, and only the creation response carries the raw token. The token uses the same owner scope, profile checks, and confirmation rules as other MCP credentials.
+
 | Tool | Main inputs | Output |
 |---|---|---|
 | search_restaurants | optional query, cuisine, diet, exclusions, price, rating, spice, ETA, cursor | eligible restaurants, matching dishes, ETA, next cursor |

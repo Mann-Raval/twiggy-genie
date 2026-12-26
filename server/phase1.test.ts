@@ -86,4 +86,32 @@ test('Phase 1 catalogue, fresh bearer identities and browser profile isolation',
     assert.equal((await request('/api/auth/logout', { method: 'POST', headers: { Cookie: cookie } })).status, 204)
     assert.equal((await request('/api/profile', { headers: { Cookie: cookie } })).status, 401)
   })
+  await t.test('a browser assistant connection is secret-on-create, scoped to its owner and revocable', async () => {
+    const path = '/api/assistant/connection'
+    assert.equal((await request(path, { method: 'POST' })).status, 401)
+    const signup = async (email: string, city: string) => {
+      const response = await mutate('/api/auth/signup', { email, password: 'Workspace test password', ...profile, city, address: 'Test address' })
+      assert.equal(response.status, 201)
+      return response.headers.get('set-cookie')!.split(';')[0]
+    }
+    const owner = await signup('assistant-owner@example.test', 'Bengaluru')
+    const other = await signup('assistant-other@example.test', 'Delhi')
+    const create = async () => {
+      const response = await request(path, { method: 'POST', headers: { Cookie: owner } })
+      assert.equal(response.status, 201)
+      return response.json()
+    }
+    const profileFor = (token: string) => request('/api/profile', { headers: { Authorization: `Bearer ${token}` } })
+    const first = await create()
+    const visible = await (await request(path, { headers: { Cookie: owner } })).json()
+    assert.deepEqual(visible, { expiresAt: first.expiresAt })
+    assert.equal((await (await profileFor(first.token)).json()).city, 'Bengaluru')
+    assert.equal((await request(path, { method: 'DELETE', headers: { Cookie: other } })).status, 204)
+    assert.equal((await profileFor(first.token)).status, 200)
+    const rotated = await create()
+    assert.equal((await profileFor(first.token)).status, 401)
+    assert.equal((await profileFor(rotated.token)).status, 200)
+    assert.equal((await request(path, { method: 'DELETE', headers: { Cookie: owner } })).status, 204)
+    assert.equal((await profileFor(rotated.token)).status, 401)
+  })
 })

@@ -4,14 +4,16 @@ Twiggy's food-ordering assistant. The Commerce API and authenticated MCP endpoin
 
 **Live deployment** · [Live chat](https://twiggy-genie-m0p4.onrender.com) · [Guided tour](https://twiggy-genie-m0p4.onrender.com/tour) · [Orders](https://twiggy-genie-m0p4.onrender.com/orders) · [MCP endpoint](https://twiggy-genie-m0p4.onrender.com/mcp)
 
-MCP clients need Streamable HTTP and a bearer token from `POST /api/eval/token`. [Get a token and connect](#mcp-quickstart)
+MCP clients use Streamable HTTP and a Twiggy bearer token. [Get a token and connect](#mcp-quickstart)
+
+Signed-in users can also select **Connect an assistant** in Live Chat. It issues a 24-hour token for the same account, copies an installable Cursor configuration, and lets the user revoke or replace the connection. The raw token is displayed on demand at creation. Use the evaluation endpoint to give each automated test a fresh profile.
 
 ## Feature status
 
 | Area | Available |
 | --- | --- |
 | Core | Signup, delivery profile, seeded catalogue and ETA, carts, checkout, cancellation, simulated tracking, eight authenticated MCP tools, and the evaluation runner |
-| Genie | Streaming chat and tool trace, multi-turn cart edits, portion choices, order memory, live tracking, voice input and reply playback, and common Roman Hinglish commands |
+| Genie | Scrollable live chat with a pinned composer, tool trace, cart quantity controls, portion choices, order memory, live tracking, voice input and reply playback, and common Roman Hinglish commands |
 | Context | Live meal suggestions by time of day in India |
 | Optional extensions | Group carts and weather suggestions remain open |
 
