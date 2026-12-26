@@ -175,7 +175,7 @@ Install Chromium with `npx playwright install chromium`, then run `npm run test:
 
 Seed and start the server with a configured model. Run `npm run eval` for all 40 supplied intents, or `npm run eval -- --cases 1,4` for a small pilot. Use `--url` to target a different running instance. Each case creates an isolated evaluation account and places simulated orders only after the runner observes a checkout preview.
 
-Results go to `.local/eval/summary.json` and `.local/eval/cases.jsonl`. Use `--out` to keep multiple runs. Cost is reported when both `--input-rate` and `--output-rate` are supplied in USD per million tokens and the run has complete usage. See [evaluation methodology](EVALS.md).
+Results go to `.local/eval/summary.json` and `.local/eval/cases.jsonl`. Use `--out` to keep multiple runs. Cost is reported when both `--input-rate` and `--output-rate` are supplied in USD per million tokens. Completed turns that explicitly report using no model count as zero model tokens. Missing provider usage or interrupted cases leave total cost unavailable. See [evaluation methodology](EVALS.md).
 
 If a run is interrupted by provider errors, use `--resume .local/eval --out .local/eval-retry --concurrency 2 --spacing 7500` with the same dataset, model, case selection and price inputs. This preserves completed cases and starts fresh accounts for the interrupted cases. Keep the initial attempt for comparison.
 

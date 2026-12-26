@@ -6,8 +6,6 @@ Motion references are [21st.dev Container Scroll Animation](https://preview.21st
 
 The account dialog uses a green photo panel and a focused form, inspired by [21st.dev Split Login](https://21st.dev/%40mohammadshehadeh/components/login-03). The light and dark themes follow the device preference until the user makes a choice. Checkout feeds an itemized simulated receipt from a green thermal printer, inspired by the supplied component. The paper can be detached with the pull handle or keyboard-accessible button and the animation can be replayed. These controls do not change the saved order. Reduced motion removes the effects, and the browser print layout contains only the receipt.
 
-The built-in ImageGen tool produced `src/assets/masala-dosa.webp` for the first version of the welcome screen. It is retained as the original artwork.
-
 The current welcome and account screens use `src/assets/twiggy-platter.webp`, an original ImageGen cutout of a mixed Indian platter with vegetable biryani, dal makhani, idli, chutney, and gulab jamun. The illustration represents the range of dishes and does not show a specific menu item. Three sample orders now use separate names, prices, ETAs, and receipts. The browser tab uses our plum bowl-and-sparkle favicon in `public/twiggy.svg`.
 
 Live Chat renders Genie’s Markdown paragraphs, lists and emphasis while streaming and after a reload. Assistant replies use an allowlist of text elements. Raw HTML, clickable links and embedded media are excluded. User messages display as plain text.

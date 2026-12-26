@@ -8,3 +8,4 @@ dataset/
 *.zip
 playwright-report/
 test-results/
+/PROJECT_REPORT.md

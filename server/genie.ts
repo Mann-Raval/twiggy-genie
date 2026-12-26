@@ -176,6 +176,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           requestInit: { headers: { Authorization: 'Bearer ' + token } },
         }))
         let reply = ''
+        let modelUsed = false
         let menuRestaurantIds: string[] | undefined
         const text = (delta: string) => { reply += delta; emit({ type: 'delta', text: delta }) }
         let toolCount = 0
@@ -671,6 +672,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const deadline = AbortSignal.timeout(25000)
             modelSignal = AbortSignal.any([signal, deadline])
             try {
+              modelUsed = true
               await planner({ city, savedProfile: { diet: profile.diet, allergens: profile.allergens }, chatAllergens, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
               })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
@@ -697,7 +699,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         messages = [...messages, { role: 'assistant' as const, text: reply, deliveryCity: city, ...(menuRestaurantIds && { menuRestaurantIds }) }].slice(-32)
         await save(userId, messages, pending)
         emit({ type: 'approval', approval: publicApproval(pending) })
-        emit({ type: 'complete', messages })
+        emit({ type: 'complete', messages, modelUsed })
       } catch (error) {
         if (!acceptedMessages) throw error
         const explanation = failureMessage(error, signal)

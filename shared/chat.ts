@@ -25,5 +25,5 @@ export type ChatEvent =
   | { type: 'choice'; kind: 'portion'; options: string[] }
   | { type: 'order'; order: ChatOrder }
   | { type: 'usage'; inputTokens: number | null; outputTokens: number | null; model: string }
-  | { type: 'complete'; messages: ChatMessage[] }
+  | { type: 'complete'; messages: ChatMessage[]; modelUsed?: boolean }
   | { type: 'error'; text: string }

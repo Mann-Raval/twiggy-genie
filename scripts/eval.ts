@@ -107,7 +107,13 @@ async function runCase(intent: Intent) {
   if (failure) judged.failures.push(failure)
   const events = turns.flat()
   const usage = events.filter(event => event.type === 'usage')
-  const metered = usage.length > 0 && usage.every(event => event.inputTokens !== null && event.outputTokens !== null)
+  const metered = turns.length > 0 && turns.every(turn => {
+    const completed = turn.find(event => event.type === 'complete')
+    const turnUsage = turn.filter(event => event.type === 'usage')
+    return turnUsage.length
+      ? turnUsage.every(event => event.inputTokens !== null && event.outputTokens !== null)
+      : completed?.modelUsed === false
+  })
   const inputTokens = metered ? usage.reduce((sum, event) => sum + event.inputTokens!, 0) : null
   const outputTokens = metered ? usage.reduce((sum, event) => sum + event.outputTokens!, 0) : null
   const costUsd = failure || inputTokens === null || outputTokens === null || rates[0] === null || rates[1] === null
