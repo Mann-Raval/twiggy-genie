@@ -72,7 +72,7 @@ function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
 
 function failureMessage(error: unknown, signal: AbortSignal) {
   if (signal.aborted) return 'Genie ran out of time or the connection closed. Check your cart before trying again.'
-  if (error instanceof GenieModelTimeout) return 'The AI model took too long to reply. Check your cart before trying again.'
+  if (error instanceof GenieModelTimeout) return 'The AI model took too long to reply. Check your cart before trying again. You can also say “Review my cart” or name the dish you’d like.'
   if (error instanceof GenieProviderError) {
     if (error.status === 429) return 'The AI provider is rate-limiting requests. Wait a minute, then check your cart and try again.'
     if (error.status === 401 || error.status === 403) return 'The AI provider rejected the server’s credentials or access. Check the provider settings.'
@@ -682,18 +682,31 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           } else if (!planner) {
             text('Free-form chat needs a model configured on the server. You can still use the meal examples or ask to add a dish by name with a price limit.')
           } else {
-            const { tools } = await client.listTools()
-            const deadline = AbortSignal.timeout(25000)
-            modelSignal = AbortSignal.any([signal, deadline])
+            const { tools } = await client.listTools(undefined, { signal, timeout: 5000 })
+            // Keep space in the 60 second HTTP deadline for the cart refresh and preview.
+            const deadline = AbortSignal.timeout(38000)
+            const stopModel = new AbortController()
+            modelSignal = AbortSignal.any([signal, deadline, stopModel.signal])
             try {
               modelUsed = true
               await planner({ city, savedProfile: { diet: profile.diet, allergens: profile.allergens }, chatAllergens, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
               })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
-              if (deadline.aborted) throw new GenieModelTimeout()
+              modelSignal.throwIfAborted()
             } catch (error) {
-              if (deadline.aborted) throw new GenieModelTimeout()
-              throw error
+              stopModel.abort()
+              await dispatch
+              signal.throwIfAborted()
+              const transient = deadline.aborted ||
+                (error instanceof GenieProviderError && (error.status === 429 || (error.status ?? 0) >= 500))
+              if (!transient || (!changed && !budget.approval)) {
+                if (deadline.aborted) throw new GenieModelTimeout()
+                throw error
+              }
+              reply = ''
+              text(budget.approval
+                ? 'The cart edit needs budget approval.'
+                : 'The cart update went through.')
             }
           }
           if (budget.approval) {

@@ -232,6 +232,34 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assertNoOrder(found)
 })
 
+test('Genie preserves a confirmed cart edit or budget request when the model fails after a tool call', async t => {
+  const originalTimeout = AbortSignal.timeout.bind(AbortSignal)
+  const modelDeadline = new AbortController()
+  t.mock.method(AbortSignal, 'timeout', (ms: number) => ms === 38000 && !modelDeadline.signal.aborted
+    ? modelDeadline.signal : originalTimeout(ms))
+  const { message, identity, approval, assertNoOrder } = await startGenie(t, async ({ messages, execute }) => {
+    const quantity = messages.at(-1)?.text === 'Could you choose two spicy dosas for my meal?' ? 2 : 1
+    await execute('add_to_cart', { dish_id: 'D2114', quantity, constraints: { max_total: 300, strict_budget: true } })
+    if (quantity === 1) modelDeadline.abort()
+    else throw new GenieProviderError(504)
+  })
+  const edited = await message('Could you choose a spicy dosa for my meal?')
+  assert(edited.some(event => event.type === 'delta' && event.text.includes('cart update went through')))
+  assert(!edited.some(event => event.type === 'error'))
+  assert.equal(approval(edited)?.quote?.lines[0].quantity, 1)
+  assert.equal(edited.filter(event => event.type === 'trace' && event.tool === 'add_to_cart' && event.outcome === 'done').length, 1)
+  assertNoOrder(edited)
+
+  const user = await identity(600)
+  const blocked = await message('Could you choose two spicy dosas for my meal?', user)
+  assert.equal(approval(blocked)?.kind, 'budget')
+  assertNoOrder(blocked)
+  const budgetYes = await message('yes', user)
+  assert.equal(approval(budgetYes)?.kind, 'checkout')
+  assert.equal(approval(budgetYes)?.quote?.lines[0].quantity, 2)
+  assertNoOrder(budgetYes)
+})
+
 test('Genie asks for a size before editing and handles quantity and spice without the model', async t => {
   const { host, identity, message, approval, assertNoOrder, advance } = await startGenie(t, async ({ text }) => {
     text('Model fallback')
