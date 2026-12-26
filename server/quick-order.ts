@@ -152,7 +152,7 @@ export function parseNamedAdd(message: string) {
   else if (!/^(?:please )?(?:add|order) /i.test(normalized) && / please[.!]?$/i.test(normalized)) {
     normalized = 'order ' + normalized.replace(/,? please[.!]?$/i, '')
   }
-  const match = /^(?:please )?(add|order) (?:an? )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(normalized)
+  const match = /^(?:please )?(add|order) (?:(?:an?|this|that) )?(?:(\d{1,2}) )?([\p{L}][\p{L}0-9 &()'-]{1,79}?)(?: under\s*(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?)(?: rupees)?)?(?:,? (?:which should come |that arrives )?(within|in|under) (\d{1,3}) min(?:ute)?s?)?[.!]?$/iu.exec(normalized)
   if (!match) return null
   const quantity = Number(match[2] ?? 1)
   const name = match[3].trim().toLowerCase()

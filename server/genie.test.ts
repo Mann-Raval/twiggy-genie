@@ -7,7 +7,7 @@ import { createApp } from './app'
 import { seed } from './data'
 import { openDatabase } from './db'
 import { GenieProviderError, type GeniePlanner } from './genie'
-import { dishes } from './schema'
+import { conversations, dishes, users } from './schema'
 
 async function startGenie(t: TestContext, fakePlanner: GeniePlanner) {
   const database = openDatabase('', 'memory://')
@@ -917,6 +917,37 @@ test('Spoken requests to place the current cart reopen checkout without placing 
   assertNoOrder(stale)
   assert((await message('yes', user)).some(event => event.type === 'order'))
   assertNoOrder(await message('yes', user))
+})
+
+test('Genie keeps a suggested listing through an ingredients question and shows one checkout prompt', async t => {
+  const { database, identity, message, approval, assertNoOrder } = await startGenie(t, async ({ messages, execute, text }) => {
+    assert.equal(messages.at(-1)?.text, 'Please find something I might like')
+    await execute('add_to_cart', { dish_id: 'D1742' })
+    text('Added the salad. Review your order for ₹405.00. Say yes or use the button to confirm.')
+  })
+  const profile = { city: 'Hyderabad', diet: 'jain', allergens: ['peanut'] }
+  const user = await identity(650, profile)
+  const [buyer] = await database.db.select().from(users).where(eq(users.city, profile.city))
+  const quinoa = { id: 'D1742', name: 'Quinoa Salad (Regular)', restaurantId: 'R070', restaurant: 'Biryani Hub 70' }
+  await database.db.insert(conversations).values({ userId: buyer.id, messages: [{ role: 'assistant', text: 'Try Quinoa Salad (Regular).',
+    deliveryCity: profile.city, mealSuggestions: [quinoa] }] })
+
+  const info = await message('Quinoa Salad ingrediants', user)
+  const response = info.filter(event => event.type === 'delta').map(event => event.text).join('')
+  assert.match(response, /full ingredient list.*Quinoa Salad \(Regular\).*tree nut.*Cross-contact is unknown/s)
+  assert.equal(approval(info), undefined)
+  assertNoOrder(info)
+  const ordered = await message('order this Quinoa Salad', user)
+  assert.equal(approval(ordered)?.quote?.lines[0].dishId, quinoa.id)
+  assert.equal(approval(ordered)?.totalPaise, 40500)
+  assertNoOrder(ordered)
+
+  const otherUser = await identity(650, profile)
+  const model = await message('Please find something I might like', otherUser)
+  const reply = model.filter(event => event.type === 'delta').map(event => event.text).join('')
+  assert.equal((reply.match(/Review your order/g) ?? []).length, 1)
+  assert.equal(approval(model)?.totalPaise, 40500)
+  assertNoOrder(model)
 })
 
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {

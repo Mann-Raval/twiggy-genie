@@ -27,6 +27,7 @@ const timeSuggestionRequest = /^(?:what should i eat now|suggest (?:a meal|somet
 const timeOrderRequest = /^(?:order a meal (?:for (?:this time|now)|(?:right )?now)|order a (?:different|new) meal)$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const allVersionsRequest = /^(?:please )?(?:order|add) all (regular|large|small|medium|special|combo) (?:items|dishes) from ([\p{L}\p{N} '&-]+)[.!?]?$/iu
+const ingredientRequest = /^(?:ingredients (?:in|for|of) ([\p{L}\p{N} ()'-]+)|([\p{L}\p{N} ()'-]+?) ingred(?:ie|ia)nts?)[.!?]?$/iu
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
 
 function distinctDishes<T extends MenuDish>(dishes: T[], limit: number) {
@@ -430,6 +431,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const allMenus = fullMenusRequest.test(browseText)
           const previousReply = messages.at(-2)
           const offered = previousReply?.mealSuggestions ?? []
+          const ingredients = ingredientRequest.exec(message.trim())
+          const ingredientDish = ingredients && parseNamedAdd(`add ${ingredients[1] ?? ingredients[2]}`)
           const both = /^order both$/i.test(browseText) && offered.length >= 2
           const pair = countedDishPair(message)
           const allVersions = allVersionsRequest.exec(message)
@@ -438,7 +441,19 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = !searchElsewhere && named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (mixedSizes && !choice) {
+          if (ingredientDish) {
+            const listing = offered.find(option => menuDishName(option.name) === ingredientDish.query &&
+              (!ingredientDish.variant || menuVariant(option.name) === ingredientDish.variant))
+            if (listing) {
+              const menu = await execute('get_menu', { restaurant_id: listing.restaurantId })
+              const dish = (menu.dishes as MenuDish[] | undefined)?.find(dish => dish.id === listing.id)
+              if (dish) {
+                mealSuggestions = [listing]
+                const tags = dish.allergens.map(tag => tag.replaceAll('_', ' ')).join(', ')
+                text(`The catalogue doesn’t provide a full ingredient list for **${listing.name}** from **${listing.restaurant}**. ${tags ? `It lists these allergens: ${tags}.` : 'This listing has no allergen tags.'} Cross-contact is unknown.`)
+              } else text('I couldn’t verify that menu listing. The catalogue only provides listed allergens, and cross-contact is unknown.')
+            } else text('The catalogue provides listed allergens and doesn’t include full ingredient lists. Tell me the dish and restaurant if you want to check its menu listing. Cross-contact is unknown.')
+          } else if (mixedSizes && !choice) {
             text('Which dish are those sizes for? Tell me the dish name so I can check prices and delivery estimates.')
           } else if (allVersions) {
             const version = allVersions[1].toLowerCase()
@@ -897,7 +912,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               modelUsed = true
               await planner({ city, savedProfile: { diet: profile.diet, allergens: profile.allergens }, chatAllergens, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
-              })), cart, execute, text: delta => { if (cart.lines.length) modelReply += delta; else text(delta) },
+              })), cart, execute, text: delta => { if (cart.lines.length || changed || reviewRequested || budget.approval) modelReply += delta; else text(delta) },
               signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
               modelSignal.throwIfAborted()
             } catch (error) {
@@ -929,7 +944,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             } else if (unauthorizedRemoval && !changed) {
               reviewRequested = false
               text('Your cart is unchanged. Tell me which dish you’d like to add, or use the cart controls to remove an item.')
-            } else if (modelReply) {
+            } else if (modelReply && changed) {
+              if (!reply) text('I updated your cart.')
+            } else if (modelReply && !reviewRequested && !budget.approval) {
               text(modelReply)
             }
           }
