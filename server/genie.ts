@@ -13,7 +13,7 @@ import { conversations, users, type PendingApproval, type PendingTurn, type Pend
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
   parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
-  parseRestaurantRecommendation, requestedQuantity, requestedTimeChange, requestedVariant,
+  parseRestaurantRecommendation, requestedMixedVariants, requestedQuantity, requestedTimeChange, requestedVariant,
 } from './quick-order'
 
 type Args = Record<string, unknown>
@@ -87,8 +87,8 @@ function isApproval(pending: PendingTurn | null): pending is PendingApproval {
 const publicApproval = (pending: PendingTurn | null): ChatApproval | null => isApproval(pending) ? ({
   id: pending.id, kind: pending.kind, totalPaise: pending.totalPaise, expiresAt: pending.expiresAt, quote: pending.quote,
 }) : null
-const variantQuestion = (choice: PendingVariant) => `Which size or menu version would you like? ${choice.options.map(option =>
-  `${option.variant[0].toUpperCase()}${option.variant.slice(1)} (${rupees(option.pricePaise * choice.quantity)} for ${choice.quantity})`).join(' · ')}`
+const variantQuestion = (choice: PendingVariant) => `Which size or menu version would you like for ${choice.quantity} ${choice.quantity === 1 ? 'serving' : 'servings'}?\n\n${choice.options.map(option =>
+  `- **${option.name}**${option.variant === 'no size listed' ? ' (No size listed)' : ''} · ${rupees(option.pricePaise)} each${option.etaMinutes === undefined ? '' : ` · about ${option.etaMinutes} min`}`).join('\n')}`
 const cartEditError = (data: Args, fallback: string) => typeof data.proposedTotalPaise === 'number' && typeof data.profileBudgetPaise === 'number'
   ? `That would make the cart ${rupees(data.proposedTotalPaise)}, above your saved budget of ${rupees(data.profileBudgetPaise)}. Your cart is unchanged.`
   : String(data.error ?? fallback)
@@ -300,6 +300,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const milderSwap = parseMilderSwap(message)
           const moreSpice = asksForMoreSpice(message)
           const sizeAnswer = requestedVariant(message)
+          const mixedSizes = requestedMixedVariants(message)
           const doubleCart = /^double (?:my|the) cart[.!]?$/i.test(message)
           const quantity = doubleCart ? (cart.lines[0]?.quantity ?? 1) * 2 : requestedQuantity(message)
           const usualIntent = usualRequest.exec(message.replace(/\s+/g, ' '))
@@ -367,7 +368,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (asksForTwoCountedDishes(browseText.toLowerCase())) {
+          if (mixedSizes && !choice) {
+            text('Which dish are those sizes for? Tell me the dish name so I can check prices and delivery estimates.')
+          } else if (!mixedSizes && asksForTwoCountedDishes(browseText.toLowerCase())) {
             mealSuggestions = offered.length ? offered : undefined
             text('I left your cart as it was. Which dish would you like me to add first? Each checkout is for one restaurant.')
           } else if (both && offered.length > 2) {
@@ -483,18 +486,24 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               const sections = venues.map(venue => `### ${venue.name}\n\n${distinctDishes(venue.matchingDishes, 3).map(menuLine).join('\n')}`)
               text(`Here are options in **${city}** that fit your profile and budget.\n\n${sections.join('\n\n')}\n\nAsk for the full menus or tell me which dish you’d like.`)
             }
-          } else if (choice && sizeAnswer) {
-            const option = choice.options.find(candidate => candidate.variant === sizeAnswer)
+          } else if (choice && (sizeAnswer || mixedSizes)) {
+            const selections = (mixedSizes ?? [{ variant: sizeAnswer, quantity: choice.quantity }]).flatMap(({ variant, quantity }) => {
+              const option = choice.options.find(candidate => candidate.variant === variant)
+              return option ? [{ option, quantity }] : []
+            })
             if (cart.version !== choice.cartVersion) text('Your cart changed. Please ask for the dish again to see the current size options.')
-              else if (!option) {
+            else if (selections.length !== (mixedSizes?.length ?? 1)) {
+              pending = choice
+              text(`One of those sizes isn’t available for this request.\n\n${variantQuestion(choice)}`)
+              emit({ type: 'choice', kind: 'portion', options: choice.options.map(candidate => candidate.variant) })
+            } else {
+              const items = selections.map(({ option, quantity }) => ({ dish_id: option.dishId, quantity }))
+              const edit = await execute('add_to_cart', { ...(mixedSizes ? { items } : items[0]), constraints: choice.constraints })
+              if (changed) text(`I added ${selections.map(({ option, quantity }) => `${quantity} × ${option.name}`).join(' and ')} to your cart.`)
+              else if (!budget.approval) {
                 pending = choice
-                text(`That size isn’t available for this request. ${variantQuestion(choice)}`)
-                emit({ type: 'choice', kind: 'portion', options: choice.options.map(candidate => candidate.variant) })
+                text(cartEditError(edit, 'Those portions could not be added. Your cart is as it was.'))
               }
-            else {
-              const edit = await execute('add_to_cart', { dish_id: option.dishId, quantity: choice.quantity, constraints: choice.constraints })
-              if (changed) text(`I added ${choice.quantity} × ${option.name} to your cart.`)
-              else if (!budget.approval) text(cartEditError(edit, 'That size could not be added.'))
             }
           } else if (usualIntent) {
             const reorder = Boolean(usualIntent[1])
@@ -570,18 +579,23 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                   .flatMap(venue => venue.matchingDishes
                     .filter(dish => !named || (matchesCatalogueName(menuDishName(dish.name), named.query) &&
                       (!named.variant || named.variant === menuVariant(dish.name))))
-                    .map(dish => ({ ...dish, restaurant: venue.name })))
+                    .map(dish => ({ ...dish, restaurant: venue.name, restaurantId: venue.id })))
                 const candidates = listings.filter(dish => existingTotal + dish.pricePaise * count <= limit)
                   .sort((a, b) => (count > 1 ? a.pricePaise - b.pricePaise : 0) ||
                     b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))
                 const match = candidates[0]
                 const sizes = new Map<string, PendingVariant['options'][number]>()
                 if (named && !named.variant && match) {
-                  for (const dish of candidates) {
+                  const includeVersions = Boolean(hinglish && count > 1)
+                  const portionListings = includeVersions
+                    ? listings.filter(dish => dish.restaurantId === match.restaurantId).sort((a, b) => a.pricePaise - b.pricePaise)
+                    : candidates
+                  for (const dish of portionListings) {
                     const variant = menuVariant(dish.name) ?? 'no size listed'
-                    if ((isPortionSize(variant) || variant === 'no size listed') && !sizes.has(variant) &&
+                    if ((includeVersions || isPortionSize(variant) || variant === 'no size listed') && !sizes.has(variant) &&
                       menuDishName(dish.name) === menuDishName(match.name)) {
-                      sizes.set(variant, { variant, dishId: dish.id, name: dish.name, pricePaise: dish.pricePaise })
+                      sizes.set(variant, { variant, dishId: dish.id, name: dish.name, pricePaise: dish.pricePaise,
+                        etaMinutes: dish.etaMinutes })
                     }
                   }
                 }
@@ -686,7 +700,12 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             text('Which menu item should I order two of, or did you mean to double what’s already in your cart?')
           } else if (quantity !== null) {
             if (quantity === 0) text('Use “remove it” to take an item out of the cart, or give me a quantity from 1 to 99.')
-            else if (cart.lines.length !== 1) text('Which dish would you like to change?')
+            else if (!cart.lines.length) text('Your cart is empty. Which dish would you like to add?')
+            else if (cart.lines.length > 1) {
+              const options = cart.quote?.lines.map(line =>
+                `- **${line.name}** · ${line.quantity} in cart · ${rupees(line.unitPricePaise)} each · about ${line.etaMinutes} min`)
+              text(`Which dish would you like to change to ${quantity}?${options?.length ? `\n\n${options.join('\n')}` : ''}`)
+            }
             else if (quantity > 99) text('Choose a quantity between 1 and 99.')
             else {
               const edit = await execute('add_to_cart', { dish_id: cart.lines[0].dishId, operation: 'set', quantity })

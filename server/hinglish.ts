@@ -22,6 +22,12 @@ export function hinglishRequest(message: string): string | null {
   const dessert = /^(?:mujhe )?kuchh? (?:sweet|meetha|mithai|dessert)(?: khana hai)?(?:,? to)? (?:kuchh? )?order kar do ₹?\s*(\d+(?:\.\d{1,2})?) (?:mein|me)$/.exec(value)
   if (dessert) return `order a dessert up to ₹${dessert[1]}`
 
+  const counted = /^(?:mere liye )?([a-z][a-z -]+?) order kar do aur (ek|do|teen|chaar|paanch|\d{1,2}) karna$/.exec(value)
+  if (counted && !/\baur\b/.test(counted[1])) {
+    const dish = counted[1].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')
+    return `order ${quantities[counted[2]] ?? counted[2]} ${dish}`
+  }
+
   const named = /^(?:(?:achch?a|achha)(?: to koi baat nahi[n]?)? )?(?:(?:mujhe|(?:to )?mere liye) )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(?:(badi|small|medium|large|regular|special|combo) )?((?:peanut |moongfali )?chikki|chill?i paneer|men?du vada)(?: (small|medium|large|regular|special|combo))? (?:order kar (?:do|lo)|order karo|de do|chahiye)(?: abhi ke liye)?$/.exec(value)
   if (named) {
     const [, count, prefixSize, dish, suffixSize] = named

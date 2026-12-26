@@ -601,6 +601,37 @@ test('Genie clarifies a two-dish voice request without changing the cart or appr
   assert((await message('yes', user)).some(event => event.type === 'order'))
 })
 
+test('Genie quotes portion prices and ETAs and adds a spoken mix as one cart edit', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('The spoken Sprouts Chaat request and portion reply should use the catalogue without the model')
+  })
+  for (const budget of [900, 1000]) {
+    const user = await identity(budget, { city: 'Hyderabad', diet: 'veg', allergens: ['peanut'] })
+    const seeded = await fetch(host + '/cart/items', { method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D1744' }) })
+    assert.equal(seeded.status, 200)
+    const sizes = await message('sprouts chat order kar do Aur Do karna', user)
+    const question = sizes.filter(event => event.type === 'delta').map(event => event.text).join('')
+    assert.match(question, /2 servings/)
+    assert.match(question, /Sprouts Chaat \(Large\).*₹338\.00 each · about \d+ min/)
+    assert.match(question, /Sprouts Chaat \(Special\).*₹270\.00 each · about \d+ min/)
+    assert.equal(approval(sizes), undefined)
+    const mix = await message('Ek large aur ek special kar do', user)
+    assertNoOrder(mix)
+    if (budget === 900) {
+      assert(mix.some(event => event.type === 'delta' && /₹946\.00.*saved budget/.test(event.text)))
+      assert.equal(approval(mix), undefined)
+      assert(mix.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 1 && event.cart.lines[0].dishId === 'D1744'))
+    } else {
+      const preview = approval(mix)
+      assert.equal(preview?.totalPaise, 94600)
+      assert.deepEqual(preview?.quote?.lines.map(line => [line.dishId, line.quantity]).sort(), [['D1731', 1], ['D1735', 1], ['D1744', 1]])
+      const quantity = await message('Make it 2', user)
+      assert(quantity.some(event => event.type === 'delta' && /Which dish.*Sprouts Chaat \(Large\).*₹338\.00 each · about \d+ min/s.test(event.text)))
+      assert.equal(approval(quantity), undefined)
+    }
+  }
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

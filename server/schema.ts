@@ -107,7 +107,7 @@ export type PendingVariant = {
   cartVersion: number
   quantity: number
   constraints: Record<string, unknown>
-  options: { variant: string; dishId: string; name: string; pricePaise: number }[]
+  options: { variant: string; dishId: string; name: string; pricePaise: number; etaMinutes?: number }[]
 }
 
 export type PendingTurn = PendingApproval | PendingVariant | { kind: 'cart_review'; expiresAt: string }

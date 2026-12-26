@@ -251,15 +251,20 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
           throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')
         }
         const counts = new Map(cart.lines.map(line => [line.dishId, line.quantity]))
-        const old = counts.get(input.dishId) ?? 0
-        if (input.operation === 'remove') counts.delete(input.dishId)
-        if (input.operation === 'set') counts.set(input.dishId, input.quantity)
-        if (input.operation === 'add') counts.set(input.dishId, old + input.quantity)
-        if (input.operation === 'swap') {
-          if (!old) throw new CommerceError(409, 'LINE_MISSING', 'That item is no longer in the cart.')
-          const replacement = input.replacementDishId!
-          counts.delete(input.dishId)
-          counts.set(replacement, (counts.get(replacement) ?? 0) + old)
+        if (input.items) {
+          for (const item of input.items) counts.set(item.dishId, (counts.get(item.dishId) ?? 0) + item.quantity)
+        } else {
+          const dishId = input.dishId!
+          const old = counts.get(dishId) ?? 0
+          if (input.operation === 'remove') counts.delete(dishId)
+          if (input.operation === 'set') counts.set(dishId, input.quantity)
+          if (input.operation === 'add') counts.set(dishId, old + input.quantity)
+          if (input.operation === 'swap') {
+            if (!old) throw new CommerceError(409, 'LINE_MISSING', 'That item is no longer in the cart.')
+            const replacement = input.replacementDishId!
+            counts.delete(dishId)
+            counts.set(replacement, (counts.get(replacement) ?? 0) + old)
+          }
         }
         if ([...counts.values()].some(value => value > 99)) throw new CommerceError(409, 'QUANTITY_LIMIT', 'Maximum quantity is 99 per item.')
         const lines = [...counts].map(([dishId, quantity]) => ({ dishId, quantity }))

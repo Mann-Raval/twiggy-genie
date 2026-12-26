@@ -53,6 +53,8 @@ const variantPattern = 'regular|large|small|medium|combo|special'
 const suffixVariant = new RegExp(`\\s*\\((${variantPattern})\\)$`, 'i')
 const prefixVariant = new RegExp(`^(${variantPattern}) `, 'i')
 const variantAnswer = new RegExp(`^(?:the )?(${variantPattern}|no size listed)(?: one| size)?(?: please)?[.!]?$`, 'i')
+const mixedVariantAnswer = new RegExp(`^(?:add |make it )?(one|two|three|ek|do|teen|[1-9]\\d?) (${variantPattern}) (?:and|aur) (one|two|three|ek|do|teen|[1-9]\\d?) (${variantPattern})(?: please| kar do)?[.!?]?$`, 'i')
+const spokenCounts: Record<string, number> = { one: 1, two: 2, three: 3, ek: 1, do: 2, teen: 3 }
 
 export function menuVariant(name: string) {
   return suffixVariant.exec(name)?.[1].toLowerCase()
@@ -68,6 +70,12 @@ export function isPortionSize(variant: string) {
 
 export function requestedVariant(message: string) {
   return variantAnswer.exec(message.trim())?.[1].toLowerCase()
+}
+
+export function requestedMixedVariants(message: string) {
+  const match = mixedVariantAnswer.exec(message.trim().toLowerCase().replace(/\s+/g, ' '))
+  if (!match) return null
+  return [1, 3].map(index => ({ variant: match[index + 1], quantity: spokenCounts[match[index]] ?? Number(match[index]) }))
 }
 
 export function asksForMoreSpice(message: string) {

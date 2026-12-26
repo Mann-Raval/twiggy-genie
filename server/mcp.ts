@@ -116,15 +116,19 @@ export async function serveMcp(req: Request, res: Response, commerce: ReturnType
   }))
 
   server.registerTool('add_to_cart', {
-    description: 'Add, set, remove or atomically swap a dish. Include active request constraints. Reuse request_id only when retrying an identical edit. Obtain explicit consent before retrying with a budget_challenge.',
+    description: 'Add, set, remove or atomically swap a dish. Use items without dish_id to add multiple dishes atomically from one restaurant. Include active request constraints. Reuse request_id only when retrying an identical edit. Obtain explicit consent before retrying with a budget_challenge.',
     inputSchema: z.object({
-      dish_id: dishId, quantity: z.number().int().min(1).max(99).optional(),
+      dish_id: dishId.optional(), quantity: z.number().int().min(1).max(99).optional(),
+      items: z.array(z.strictObject({ dish_id: dishId, quantity: z.number().int().min(1).max(99) })).min(2).max(12).optional(),
       operation: z.enum(['add', 'set', 'remove', 'swap']).optional(), replacement_dish_id: dishId.optional(),
       expected_version: version.optional(), constraints: filters.strict().optional(),
       request_id: z.string().min(1).max(100).optional(), budget_challenge: uuid.optional(),
-    }).strict(), outputSchema: cart, annotations: mutation,
+    }).strict().refine(input => input.items
+      ? !input.dish_id && (!input.operation || input.operation === 'add') && input.quantity === undefined && !input.replacement_dish_id
+      : !!input.dish_id), outputSchema: cart, annotations: mutation,
   }, input => call(async () => result(cart, await commerce.editCart(user.id, editSchema.parse({
     dishId: input.dish_id,
+    ...(input.items && { items: input.items.map(item => ({ dishId: item.dish_id, quantity: item.quantity })) }),
     ...Object.fromEntries(Object.entries({
       quantity: input.quantity, operation: input.operation, replacementDishId: input.replacement_dish_id,
       expectedVersion: input.expected_version, constraints: input.constraints ? inputConstraints(input.constraints) : undefined,
