@@ -38,6 +38,17 @@ test('account profile persists across reload', async ({ page }, { project }) => 
   await page.getByLabel('City', { exact: true }).selectOption('Pune')
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('button', { name: 'Pune' })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Main navigation' })
+  for (const [label, path] of [['Guided tour', 'tour'], ['Orders', 'orders'], ['Guided tour', 'tour'], ['Explore', 'explore']]) {
+    await nav.getByRole('link', { name: label, exact: true }).click()
+    await expect(page).toHaveURL(new RegExp('/' + path + '$'))
+    await expect(nav.getByRole('link', { name: label, exact: true })).toHaveAttribute('aria-current', 'page')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+  await nav.getByRole('link', { name: 'Live chat', exact: true }).click()
+  await page.goto('/profile')
+  await expect(page.getByLabel('Delivery address')).toHaveValue('Test address')
+  await page.goto('/')
   await page.reload()
   await expect(page.getByRole('button', { name: 'Pune' })).toBeVisible()
   await page.getByRole('button', { name: 'Profile' }).click()

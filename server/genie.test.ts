@@ -655,6 +655,22 @@ test('Genie resolves spoken menu versions and adds two same-restaurant dishes to
   assertNoOrder(idli)
 })
 
+test('Genie resolves a spoken pair with an implicit second quantity without calling the model', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('This complete pair should be resolved directly with MCP')
+  })
+  const user = await identity(649.58, { city: 'Pune', diet: 'veg', allergens: ['egg', 'shellfish', 'soy'] })
+  const response = await message('han Mere Liye Ek Daal Makhani aur jeera rice order kar do', user)
+  const preview = approval(response)
+  assert.equal(preview?.kind, 'checkout')
+  assert.equal(preview.quote?.lines.length, 2)
+  for (const dish of ['Dal Makhani', 'Jeera Rice']) {
+    assert(preview.quote?.lines.some(line => line.name.startsWith(dish) && line.quantity === 1))
+  }
+  assert(preview.totalPaise <= 64958)
+  assertNoOrder(response)
+})
+
 test('Genie resolves repeat Combo requests and searches a different restaurant when asked', async t => {
   const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The spoken repeat and alternate restaurant requests should use catalogue data')

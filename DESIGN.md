@@ -16,6 +16,8 @@ The conversation scrolls inside its own panel, with the composer and actions bel
 
 The live composer always offers Order my usual as an editable draft. Genie checks delivered orders when the message is sent. Named sample dishes belong to the guided tour. Secondary actions share an outlined button style across chat, Explore, Orders, and dialogs. Navigation actions keep their link semantics.
 
+The signed-in header links directly to Live Chat, Guided Tour, Explore, and Orders on each of those pages. The current page is marked in the header. On smaller screens the navigation has a row of its own. Latest reply sits alongside the composer shortcuts so it leaves the transcript readable.
+
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
 
 The first screen should feel like ordering a favourite meal at a local counter. Give the food the biggest illustration, the conversation the most space and the price the clearest type. Let the order slip become the receipt after checkout.

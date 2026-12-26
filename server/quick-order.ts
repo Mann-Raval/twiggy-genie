@@ -160,7 +160,7 @@ export function parseNamedAdd(message: string) {
   const dish = menuDishName(name.replace(prefixVariant, '').replace(spokenSuffixVariant, ''))
     .replace(/^sprouts? (?:chat|chart)$/, 'sprouts chaat').replace(/\bidli sambhar\b/, 'idli sambar')
     .replace(/^(?:milit khichdi|military chidi)$/, 'millet khichdi')
-    .replace(/^mendu vada$/, 'medu vada')
+    .replace(/^mendu vada$/, 'medu vada').replace(/^daal makhani$/, 'dal makhani')
   const amount = match[4] === undefined ? undefined : Number(match[4])
   const eta = match[6] === undefined ? undefined : Number(match[6]) - Number(match[5].toLowerCase() === 'under')
   if (quantity < 1 || (amount !== undefined && (amount <= 0 || amount > 100000)) ||

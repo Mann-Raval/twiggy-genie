@@ -46,7 +46,7 @@ function App() {
   const [draft, setDraft] = useState('')
   const [meal, setMeal] = useState<DemoMeal>(demoMeals[0])
   const [notice, setNotice] = useState('')
-  const [accountOpen, setAccountOpen] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(path === '/profile')
   const [slipOpen, setSlipOpen] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
   const cartDialog = useRef<HTMLDialogElement>(null)
@@ -107,9 +107,10 @@ function App() {
         <a className="brand" href="/" aria-label="Twiggy Genie home">twiggy<span>✦</span></a>
         <button className="location" onClick={() => setAccountOpen(true)}><MapPin size={16} /><span>{profile?.city ?? 'Bengaluru'}</span><ChevronDown size={14} /></button>
         <nav className="mode-nav" aria-label="Main navigation">
-          <a className="mode-link" href={live ? '/tour' : '/'}>{live ? 'Guided tour' : 'Live chat'}</a>
-          {profile && <a className="mode-link explore-link" aria-current={viewingExplore ? 'page' : undefined} href="/explore">Explore</a>}
-          {live && profile && <a className="mode-link" aria-current={viewingOrders ? 'page' : undefined} href="/orders">Orders</a>}
+          <a className="mode-link" aria-current={live ? 'page' : undefined} href="/">Live chat</a>
+          <a className="mode-link" aria-current={viewingTour ? 'page' : undefined} href="/tour">Guided tour</a>
+          {profile && <a className="mode-link" aria-current={viewingExplore ? 'page' : undefined} href="/explore">Explore</a>}
+          {profile && <a className="mode-link" aria-current={viewingOrders ? 'page' : undefined} href="/orders">Orders</a>}
         </nav>
         <button className="theme-toggle" type="button" aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} onClick={toggleTheme}>
           {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}

@@ -347,7 +347,6 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       </div>
       </div>
       <footer className="compose-area">
-        {showLatest && <button className="workspace-action latest-reply" type="button" onClick={jumpToLatest}><ArrowDown size={15} aria-hidden="true" /> Latest reply</button>}
         <div className="meal-examples chat-actions">
           <button type="button" disabled={busy || configured === null} onClick={() => startDraft('What should I eat now?')}>Suggest a meal for now</button>
           <button type="button" disabled={busy || configured === null} onClick={() => startDraft('Order my usual')}>Order my usual</button>
@@ -357,6 +356,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
             setResetError('')
             resetDialog.current?.showModal()
           }}><Plus size={15} aria-hidden="true" /> New chat</button>}
+          {showLatest && <button className="workspace-action latest-reply" type="button" onClick={jumpToLatest}><ArrowDown size={15} aria-hidden="true" /> Latest reply</button>}
         </div>
         <button className="mobile-cart" onClick={() => setSheetOpen(true)}><ShoppingBag size={17} /> View cart · {cartCount} {cartCount === 1 ? 'item' : 'items'} <strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></button>
         <form className="composer" onSubmit={event => { event.preventDefault(); if (canSend) void submit({ type: 'message', text: composerText.trim() }) }}>

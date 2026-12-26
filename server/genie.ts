@@ -436,7 +436,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const ingredients = ingredientRequest.exec(message.trim())
           const ingredientDish = ingredients && parseNamedAdd(`add ${ingredients[1] ?? ingredients[2]}`)
           const both = /^order both$/i.test(browseText) && offered.length >= 2
-          const pair = countedDishPair(message)
+          const pair = searchElsewhere ? null : countedDishPair(message)
           const allVersions = allVersionsRequest.exec(message)
           const selected = !searchElsewhere && namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
             ? offered.find(option => menuDishName(option.name) === namedRequest.query &&

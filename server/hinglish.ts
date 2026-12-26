@@ -10,12 +10,12 @@ export function countedDishPair(message: string) {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
   const withDish = /^(small|medium|large|regular|combo|special) (?:wali|vali) ([a-z][a-z -]+?) order kar do (?:ek|single|one) ([a-z][a-z -]+?) ke sa(?:th|ath)$/.exec(value)
   if (withDish) return [`add 1 ${withDish[2]} ${withDish[1]}`, `add 1 ${withDish[3]}`]
-  const roman = /^(?:(?:to )?mere liye |mujhe )?(ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) aur (ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.exec(value)
+  const roman = /^(?:ha(?:a)?n[ ,]+)?(?:(?:to )?mere liye |mujhe )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(\S.*?) aur (?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(\S.*?) (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.exec(value)
   const english = /^(?:please )?(?:order|add|get me) (one|two|three|four|five|\d{1,2}) (\S.*?) and (one|two|three|four|five|\d{1,2}) (\S.*)$/.exec(value)
   const match = roman ?? english
-  if (!match) return null
+  if (!match || /\b(?:aur|ya|and|or)\b/.test(match[2]) || /\b(?:aur|ya|and|or)\b/.test(match[4])) return null
   const englishCounts = ['one', 'two', 'three', 'four', 'five']
-  const count = (word: string) => quantities[word] ?? (englishCounts.indexOf(word) + 1 || word)
+  const count = (word = '1') => quantities[word] ?? (englishCounts.indexOf(word) + 1 || word)
   return [`add ${count(match[1])} ${match[2]}`, `add ${count(match[3])} ${match[4]}`]
 }
 
