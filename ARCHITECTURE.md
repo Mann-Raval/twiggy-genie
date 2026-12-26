@@ -14,7 +14,7 @@ Genie can handle a fully parsed spicy meal request, an explicit request for a li
 
 A new named order starts with its own quantity, total price limit and delivery limit. An explicit delivery-time follow-up about the same named search preserves the original quantity and price limit. The commerce service still enforces profile restrictions and active cart constraints. A menu item can report whether an allergen, dietary rule or restaurant closure blocks a reorder.
 
-When the current restaurant cannot fill a named dish request and another local restaurant has an eligible match for the full quantity, Genie shows the alternative’s restaurant, total and ETA. The user approves replacing the cart separately from placing the order. The replacement is one versioned MCP edit that validates the agreed price and restrictions before saving. The previous cart survives a stale offer, a price change or a failed safety check.
+When the current restaurant cannot fill the request and another local restaurant can fill the full selection, Genie shows the restaurant, exact quantities, total and ETA. One approval switches the whole cart. A separate confirmation places the order. Commerce quotes the complete selection before a switch offer and revalidates it during the versioned MCP replacement. The original cart survives a stale offer, a price change or a failed safety check.
 
 Genie can resolve supported requests for Jain or vegetarian meals with explicit allergen exclusions and an optional price cap. It passes the same restrictions into MCP search and the cart edit. The reply describes what the menu lists and makes clear that cross-contact is unknown.
 

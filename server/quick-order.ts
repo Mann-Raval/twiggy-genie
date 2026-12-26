@@ -157,6 +157,7 @@ export function parseNamedAdd(message: string) {
   const variant = menuVariant(name) ?? prefixVariant.exec(name)?.[1] ?? spokenSuffixVariant.exec(name)?.[1]
   const dish = menuDishName(name.replace(prefixVariant, '').replace(spokenSuffixVariant, ''))
     .replace(/^sprouts? (?:chat|chart)$/, 'sprouts chaat').replace(/\bidli sambhar\b/, 'idli sambar')
+    .replace(/^(?:milit khichdi|military chidi)$/, 'millet khichdi')
     .replace(/^mendu vada$/, 'medu vada')
   const amount = match[4] === undefined ? undefined : Number(match[4])
   const eta = match[6] === undefined ? undefined : Number(match[6]) - Number(match[5].toLowerCase() === 'under')

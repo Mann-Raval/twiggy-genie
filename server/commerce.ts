@@ -236,6 +236,18 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         return { ...cart, quote: null, blocker: { code: error.code, message: error.message } }
       }
     }),
+    quoteCartReplacement: (userId: string, expectedVersion: number, selection: CartLine[], constraints?: Constraints) =>
+      owned(userId, async (tx, user) => {
+        const cart = await loadCart(tx, userId)
+        if (cart.version !== expectedVersion) throw new CommerceError(409, 'STALE_CART', 'The cart changed. Ask for a fresh switch offer.')
+        const counts = new Map<string, number>()
+        for (const item of selection) counts.set(item.dishId, (counts.get(item.dishId) ?? 0) + item.quantity)
+        if ([...counts.values()].some(quantity => quantity > 99)) throw new CommerceError(409, 'QUANTITY_LIMIT', 'Maximum quantity is 99 per item.')
+        const lines = [...counts].map(([dishId, quantity]) => ({ dishId, quantity }))
+        const proposed = await quote(tx, user, { ...cart, lines, constraints: tighten(cart.constraints, constraints) })
+        const [venue] = await tx.select({ name: restaurants.name }).from(restaurants).where(eq(restaurants.id, proposed.restaurantId!))
+        return { proposed, restaurant: venue.name }
+      }),
     clearCart: (userId: string, expectedVersion: number) => owned(userId, async tx => {
       const cart = await loadCart(tx, userId)
       if (cart.version !== expectedVersion) throw new CommerceError(409, 'STALE_CART', 'The cart changed. Refresh and try again.')

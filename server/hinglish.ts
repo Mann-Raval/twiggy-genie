@@ -8,6 +8,8 @@ export function dishFromAnotherRestaurant(message: string) {
 
 export function countedDishPair(message: string) {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
+  const withDish = /^(small|medium|large|regular|combo|special) (?:wali|vali) ([a-z][a-z -]+?) order kar do (?:ek|single|one) ([a-z][a-z -]+?) ke sa(?:th|ath)$/.exec(value)
+  if (withDish) return [`add 1 ${withDish[2]} ${withDish[1]}`, `add 1 ${withDish[3]}`]
   const roman = /^(?:(?:to )?mere liye |mujhe )?(ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) aur (ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.exec(value)
   const english = /^(?:please )?(?:order|add|get me) (one|two|three|four|five|\d{1,2}) (\S.*?) and (one|two|three|four|five|\d{1,2}) (\S.*)$/.exec(value)
   const match = roman ?? english
@@ -65,9 +67,12 @@ export function hinglishRequest(message: string): string | null {
     return ['order', quantities[askedTwice[1]] ?? askedTwice[1], askedTwice[3]].filter(Boolean).join(' ')
   }
 
-  const single = /^(?:aur )?(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?)(?: bhi)? (order|add) (?:kar (?:do|lo)|karo)(?: chalo)?$/.exec(value)
+  const reaffirmed = /^maine (?:abhi )?tumse kaha ki mujhe ([a-z][a-z -]+?) chahi?e to (?:wapas|vaapas) kyo[n]? poochh? rahe ho(?: [a-z]+)?$/.exec(value)
+  if (reaffirmed) return `order ${reaffirmed[1]}`
+
+  const single = /^(?:(?:aur|chalo|meherbani karke|meharbani karke) )?(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?)(?: bhi)? (order|add) (?:kar (?:do|lo)|karo)(?: chalo| aur order bhi)?$/.exec(value)
   if (single && !/\b(?:aur|ya)\b/.test(single[2])) {
-    return [single[3], quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
+    return [value.endsWith('aur order bhi') ? 'order' : single[3], quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
   }
 
 

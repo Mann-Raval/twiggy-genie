@@ -30,10 +30,12 @@ export const searchSchema = constraintsSchema.extend({
   limit: z.number().int().min(1).max(30).default(10),
   offset: z.number().int().min(0).max(3000).default(0),
 })
+const editQuantity = z.number().int().min(1).max(99)
+export const cartSelectionSchema = z.array(z.strictObject({ dishId, quantity: editQuantity })).min(1).max(12)
 export const editSchema = z.object({
   dishId: dishId.optional(),
-  items: z.array(z.strictObject({ dishId, quantity: z.number().int().min(1).max(99) })).min(2).max(12).optional(),
-  quantity: z.number().int().min(1).max(99).default(1),
+  items: cartSelectionSchema.min(2).optional(),
+  quantity: editQuantity.default(1),
   operation: z.enum(['add', 'set', 'remove', 'swap', 'replace_cart']).default('add'),
   replacementDishId: dishId.optional(),
   expectedVersion: z.number().int().nonnegative().optional(),
@@ -41,10 +43,12 @@ export const editSchema = z.object({
   constraints: constraintsSchema.optional(),
   requestId: z.string().min(1).max(100).optional(),
   budgetChallenge: z.string().uuid().optional(),
-}).strict().refine(input => input.items
-  ? !input.dishId && input.operation === 'add' && input.quantity === 1 && !input.replacementDishId
-  : !!input.dishId && (input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId) &&
-    (input.operation !== 'replace_cart' || (input.expectedVersion !== undefined && input.expectedTotalPaise !== undefined)))
+}).strict().refine(input => {
+  if (input.operation === 'replace_cart' && (input.expectedVersion === undefined || input.expectedTotalPaise === undefined)) return false
+  return input.items
+    ? !input.dishId && (input.operation === 'add' || input.operation === 'replace_cart') && input.quantity === 1 && !input.replacementDishId
+    : !!input.dishId && (input.operation === 'swap' ? !!input.replacementDishId : !input.replacementDishId)
+})
 
 export type Constraints = z.infer<typeof constraintsSchema>
 export type CartLine = { dishId: string; quantity: number }

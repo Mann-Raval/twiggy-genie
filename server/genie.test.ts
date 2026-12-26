@@ -774,7 +774,9 @@ test('Genie resolves spoken Idli additions and accepts the spoken restaurant swi
     assert.fail('The screenshot ordering phrases should use the catalogue directly')
   })
   const profile = { city: 'Hyderabad', diet: 'jain', allergens: ['egg', 'gluten', 'shellfish', 'soy'] }
-  for (const phrase of ['Mere Liye idli sambhar add kar do', 'order idli sambhar for me right now']) {
+  for (const phrase of ['Mere Liye idli sambhar add kar do', 'order idli sambhar for me right now',
+    'chalo mere liye idli sambar add kar do aur order bhi', 'maine abhi Tumse kaha ki mujhe idli sambhar chahie to Wapas Kyon poochh rahe ho duffer',
+    'Meherbani karke mere liye ek idli sambhar order kar do']) {
     const user = await identity(650, profile)
     const selection = await message(phrase, user)
     assert(selection.some(event => event.type === 'complete' && event.modelUsed === false))
@@ -820,6 +822,71 @@ test('Genie turns a model restaurant conflict into a real offer without deleting
   assert.deepEqual(approval(switched)?.quote?.lines.map(line => line.dishId), ['D0835'])
   assertNoOrder(switched)
   assert((await message('yes', user)).some(event => event.type === 'order'))
+})
+
+test('Genie switches both named portions together and keeps order consent separate', async t => {
+  const { host, identity, message, approval, assertNoOrder, turn } = await startGenie(t, async () => {
+    assert.fail('The screenshot switch and its follow-ups should be resolved from the actual cart')
+  })
+  const user = await identity(650, { city: 'Hyderabad', diet: 'jain', allergens: [] })
+  assert.equal((await fetch(host + '/cart/items', {
+    method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D1731', quantity: 2 }),
+  })).status, 200)
+  const originalCart = await (await fetch(host + '/cart', { headers: user })).json()
+  for (const [items, expectedTotalPaise, code] of [
+    [[{ dishId: 'D1731', quantity: 1 }, { dishId: 'D1143', quantity: 1 }], 54000, 'RESTAURANT_MISMATCH'],
+    [[{ dishId: 'D1134', quantity: 1 }, { dishId: 'D1143', quantity: 1 }], 53900, 'CART_PRICE_CHANGED'],
+    [[{ dishId: 'D1134', quantity: 2 }, { dishId: 'D1143', quantity: 1 }], 81000, 'BUDGET_EXCEEDED'],
+  ] as const) {
+    const response = await fetch(host + '/cart/items', { method: 'POST', headers: user,
+      body: JSON.stringify({ operation: 'replace_cart', items, expectedVersion: originalCart.version, expectedTotalPaise }) })
+    assert.equal(response.status, 409)
+    assert.equal((await response.json()).code, code)
+    assert.deepEqual(await (await fetch(host + '/cart', { headers: user })).json(), originalCart)
+  }
+  const old = approval(await message('Review my cart', user))
+  assert(old)
+  const request = await message('combo wali military Chidi order kar do single sprout chart special ke sath', user)
+  const offer = approval(request)
+  assert.equal(offer?.kind, 'replace')
+  assert.equal(offer?.quote?.restaurantId, 'R046')
+  assert.equal(offer.totalPaise, 54000)
+  assert.deepEqual(offer.quote?.lines.map(line => [line.dishId, line.quantity]), [['D1143', 1], ['D1134', 1]])
+  assert(request.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 1 && event.cart.lines[0].quantity === 2))
+  assertNoOrder(request)
+  const price = await message('270 wali bhi milit Khichdi available hai use dhundho aur sprouts chart ke sath add karo', user)
+  assert.equal(approval(price)?.id, offer.id)
+  const premature = await message('yes place order', user)
+  assert.equal(approval(premature)?.id, offer.id)
+  assertNoOrder(premature)
+  assertNoOrder(await turn({ type: 'approve', approvalId: old.id }, user))
+  const switched = await message('han replace aur switch kar do', user)
+  assert.equal(approval(switched)?.kind, 'checkout')
+  assert.deepEqual(approval(switched)?.quote, offer.quote)
+  assertNoOrder(switched)
+  assert((await message('han', user)).some(event => event.type === 'order'))
+  assertNoOrder(await message('han', user))
+})
+
+test('Genie turns an entire model-proposed cart into one verified switch', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async ({ execute, text }) => {
+    const result = await execute('add_to_cart', { items: [{ dish_id: 'D1134', quantity: 1 }, { dish_id: 'D1143', quantity: 1 }] })
+    assert.equal(result.code, 'RESTAURANT_MISMATCH')
+    text('I switched the cart already.')
+  })
+  const user = await identity(650, { city: 'Hyderabad', diet: 'jain', allergens: [] })
+  assert.equal((await fetch(host + '/cart/items', {
+    method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D1731', quantity: 2 }),
+  })).status, 200)
+  const proposal = await message('Please get both of the dishes from that other menu', user)
+  assert.equal(approval(proposal)?.kind, 'replace')
+  assert.equal(approval(proposal)?.totalPaise, 54000)
+  assert.equal(approval(proposal)?.quote?.lines.length, 2)
+  assert(!proposal.some(event => event.type === 'delta' && /already/.test(event.text)))
+  assertNoOrder(proposal)
+  const switched = await message('han to restaurant Badal do aur Mujhe Jo chahie Maine Jo bola use order karo', user)
+  assert.equal(approval(switched)?.kind, 'checkout')
+  assertNoOrder(switched)
 })
 
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {

@@ -27,6 +27,9 @@ const inputConstraints = (input: z.infer<typeof filters>) => ({
   ...(input.strict_budget === undefined ? {} : { strictBudget: input.strict_budget }),
   ...(input.max_eta_minutes === undefined ? {} : { maxEta: input.max_eta_minutes }),
 })
+export function parseCartToolConstraints(input: unknown) {
+  return inputConstraints(filters.strict().parse(input ?? {}))
+}
 
 const restaurant = z.object({
   id: restaurantId, name: z.string(), city: z.string(), cuisine: z.string(),
@@ -123,9 +126,12 @@ export async function serveMcp(req: Request, res: Response, commerce: ReturnType
       operation: z.enum(['add', 'set', 'remove', 'swap', 'replace_cart']).optional(), replacement_dish_id: dishId.optional(),
       expected_version: version.optional(), expected_total_paise: z.number().int().positive().optional(), constraints: filters.strict().optional(),
       request_id: z.string().min(1).max(100).optional(), budget_challenge: uuid.optional(),
-    }).strict().refine(input => input.items
-      ? !input.dish_id && (!input.operation || input.operation === 'add') && input.quantity === undefined && !input.replacement_dish_id
-      : !!input.dish_id && (input.operation !== 'replace_cart' || (input.expected_version !== undefined && input.expected_total_paise !== undefined))), outputSchema: cart, annotations: mutation,
+    }).strict().refine(input => {
+      if (input.operation === 'replace_cart' && (input.expected_version === undefined || input.expected_total_paise === undefined)) return false
+      return input.items
+        ? !input.dish_id && (!input.operation || input.operation === 'add' || input.operation === 'replace_cart') && input.quantity === undefined && !input.replacement_dish_id
+        : !!input.dish_id
+    }), outputSchema: cart, annotations: mutation,
   }, input => call(async () => result(cart, await commerce.editCart(user.id, editSchema.parse({
     dishId: input.dish_id,
     ...(input.items && { items: input.items.map(item => ({ dishId: item.dish_id, quantity: item.quantity })) }),
