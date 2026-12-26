@@ -1,9 +1,20 @@
 const quantities: Record<string, string> = { ek: '1', do: '2', teen: '3', chaar: '4', paanch: '5' }
 
-export function asksForTwoCountedDishes(message: string): boolean {
+export function dishFromAnotherRestaurant(message: string) {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
-  return /^(?:(?:to )?mere liye |mujhe )?(?:ek|do|teen|chaar|paanch|\d{1,2}) \S.*? aur (?:ek|do|teen|chaar|paanch|\d{1,2}) \S.*? (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.test(value) ||
-    /^(?:please )?(?:order|add|get me) (?:one|two|three|four|five|\d{1,2}) \S.*? and (?:one|two|three|four|five|\d{1,2}) \S/.test(value)
+  return /^(?:(?:nahi[n]? )+)?(?:mujhe to )?(?:kisi?|koi) aur restaurant se (?:lekin )?(?:mujhe )?([a-z][a-z -]+?) order kar do$/.exec(value)?.[1]
+    ?? /^(?:please )?(?:order|add) (.+?) from (?:another|a different) restaurant$/.exec(value)?.[1]
+}
+
+export function countedDishPair(message: string) {
+  const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
+  const roman = /^(?:(?:to )?mere liye |mujhe )?(ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) aur (ek|do|teen|chaar|paanch|\d{1,2}) (\S.*?) (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.exec(value)
+  const english = /^(?:please )?(?:order|add|get me) (one|two|three|four|five|\d{1,2}) (\S.*?) and (one|two|three|four|five|\d{1,2}) (\S.*)$/.exec(value)
+  const match = roman ?? english
+  if (!match) return null
+  const englishCounts = ['one', 'two', 'three', 'four', 'five']
+  const count = (word: string) => quantities[word] ?? (englishCounts.indexOf(word) + 1 || word)
+  return [`add ${count(match[1])} ${match[2]}`, `add ${count(match[3])} ${match[4]}`]
 }
 
 // Recognize complete phrases. Extra clauses go to the planner with their original wording.
@@ -43,10 +54,17 @@ export function hinglishRequest(message: string): string | null {
   const doubled = /^(?:(?:nahi[n]? )+)?(?:(?:mere liye|mujhe|abhi ke liye|koi bhi) )*([a-z][a-z -]+?) (?:saste me(?:in)? sasta )?double (?:kar do order|order kar do|kar do)(?: jo budget me(?:in)? aa(?:ye|e))?$/.exec(value)
   if (doubled && !/\b(?:aur|ya)\b/.test(doubled[1])) return `order 2 ${doubled[1].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')}`
 
-  const single = /^(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?) order kar (?:do|lo)$/.exec(value)
+  const repeated = /^nahi[n]? mujhe abhi ([a-z][a-z -]+?) hi khana hai to tum \1 order karo$/.exec(value)
+  if (repeated) return `order ${repeated[1]}`
+
+  const reorder = /^(?:ek aur ba[ar]r?|fir se|phir se) ([a-z][a-z -]+?) (?:is ba[ar]r? )?(?:(small|medium|large|regular|combo|special) )?(?:add|order) kar (?:lo|do)(?: is ba[ar]r?)?$/.exec(value)
+  if (reorder) return ['add', reorder[1], reorder[2]].filter(Boolean).join(' ')
+
+  const single = /^(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?) order (?:kar (?:do|lo)|karo)(?: chalo)?$/.exec(value)
   if (single && !/\b(?:aur|ya)\b/.test(single[2])) {
     return ['order', quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
   }
+
 
   return null
 }

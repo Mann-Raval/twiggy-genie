@@ -51,6 +51,7 @@ export function requestedQuantity(message: string) {
 const portionSizes = ['regular', 'large', 'small', 'medium']
 const variantPattern = 'regular|large|small|medium|combo|special'
 const suffixVariant = new RegExp(`\\s*\\((${variantPattern})\\)$`, 'i')
+const spokenSuffixVariant = new RegExp(` (${variantPattern})$`, 'i')
 const prefixVariant = new RegExp(`^(${variantPattern}) `, 'i')
 const variantAnswer = new RegExp(`^(?:the )?(${variantPattern}|no size listed)(?: one| size)?(?: please)?[.!]?$`, 'i')
 const mixedVariantAnswer = new RegExp(`^(?:add |make it )?(one|two|three|ek|do|teen|[1-9]\\d?) (${variantPattern}) (?:and|aur) (one|two|three|ek|do|teen|[1-9]\\d?) (${variantPattern})(?: please| kar do)?[.!?]?$`, 'i')
@@ -152,13 +153,17 @@ export function parseNamedAdd(message: string) {
   if (!match) return null
   const quantity = Number(match[2] ?? 1)
   const name = match[3].trim().toLowerCase()
+  const variant = menuVariant(name) ?? prefixVariant.exec(name)?.[1] ?? spokenSuffixVariant.exec(name)?.[1]
+  const dish = menuDishName(name.replace(prefixVariant, '').replace(spokenSuffixVariant, ''))
+    .replace(/^sprouts? (?:chat|chart)$/, 'sprouts chaat').replace(/\bidli sambhar\b/, 'idli sambar')
+    .replace(/^mendu vada$/, 'medu vada')
   const amount = match[4] === undefined ? undefined : Number(match[4])
   const eta = match[6] === undefined ? undefined : Number(match[6]) - Number(match[5].toLowerCase() === 'under')
   if (quantity < 1 || (amount !== undefined && (amount <= 0 || amount > 100000)) ||
       (eta !== undefined && (eta < 1 || eta > 300))) return null
   return {
-    query: menuDishName(name.replace(prefixVariant, '')).replace(/\b(biryani|dosa|thali|idli)s$/, '$1'),
-    variant: menuVariant(name) ?? prefixVariant.exec(name)?.[1],
+    query: dish.replace(/\b(biryani|dosa|thali|idli)s$/, '$1'),
+    variant,
     setQuantity: match[1].toLowerCase() === 'order' && match[2] !== undefined,
     quantity,
     constraints: {

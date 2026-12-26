@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, MealSuggestion } from '../shared/chat'
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
-import { asksForTwoCountedDishes, hinglishRequest } from './hinglish'
+import { countedDishPair, dishFromAnotherRestaurant, hinglishRequest } from './hinglish'
 import { mealTime } from './meal-time'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
@@ -25,6 +25,7 @@ const nearbyMenuRequest = /^(?:(?:which|what) dishes are (?:available|avaialable
 const timeSuggestionRequest = /^(?:what should i eat now|suggest (?:a meal|something to eat) (?:right )?now|suggest (?:another meal|something (?:new|else)))$/i
 const timeOrderRequest = /^(?:order a meal (?:for (?:this time|now)|(?:right )?now)|order a (?:different|new) meal)$/i
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
+const allVersionsRequest = /^(?:please )?(?:order|add) all (regular|large|small|medium|special|combo) (?:items|dishes) from ([\p{L}\p{N} '&-]+)[.!?]?$/iu
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
 
 function distinctDishes<T extends MenuDish>(dishes: T[], limit: number) {
@@ -139,7 +140,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       const client = new Client({ name: 'twiggy-web-genie', version: '0.4.0' })
       let acceptedMessages: ChatMessage[] | undefined
       try {
-        const [profile] = await db.select({ city: users.city, diet: users.diet, allergens: users.allergens }).from(users).where(eq(users.id, userId))
+        const [profile] = await db.select({ city: users.city, diet: users.diet, allergens: users.allergens, budgetPaise: users.budgetPaise }).from(users).where(eq(users.id, userId))
         if (!profile) throw new CommerceError(401, 'UNAUTHENTICATED', 'The delivery profile is unavailable.')
         const { city } = profile
         let { messages, pending } = await state(userId, city)
@@ -292,7 +293,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             .reverse().find(order => order?.query === timeTarget)
           const revised = earlierOrder && etaAnswer !== null
             ? { ...earlierOrder, constraints: { ...earlierOrder.constraints, max_eta_minutes: etaAnswer } } : null
-          const namedRequest = revised ?? parseNamedAdd(message)
+          const searchElsewhere = dishFromAnotherRestaurant(message)
+          const namedRequest = revised ?? parseNamedAdd(searchElsewhere ? `order ${searchElsewhere}` : message)
           const lightMeal = parseLightMealOrder(message)
           const dietMeal = parseDietMealOrder(message)
           const dessert = parseDessertOrder(message)
@@ -300,6 +302,12 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const milderSwap = parseMilderSwap(message)
           const moreSpice = asksForMoreSpice(message)
           const sizeAnswer = requestedVariant(message)
+          const quotedPrice = /^(?:₹\s*|rs\.?\s*)?(\d+(?:\.\d{1,2})?) (?:wal[ai]|one|please)[.!]?$/i.exec(message.trim())
+          const priceChoices = choice && quotedPrice
+            ? choice.options.filter(option => option.pricePaise === Math.round(Number(quotedPrice[1]) * 100)) : []
+          const spokenSize = /^(.*?) (?:la[l]? )?(small|medium|large|regular|special|combo) kar do[.!]?$/i.exec(message.trim())
+          const dishSize = choice && spokenSize && choice.options.some(option => menuDishName(option.name) === spokenSize[1].toLowerCase())
+            ? spokenSize[2].toLowerCase() : undefined
           const mixedSizes = requestedMixedVariants(message)
           const doubleCart = /^double (?:my|the) cart[.!]?$/i.test(message)
           const quantity = doubleCart ? (cart.lines[0]?.quantity ?? 1) * 2 : requestedQuantity(message)
@@ -364,16 +372,79 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const previousReply = messages.at(-2)
           const offered = previousReply?.mealSuggestions ?? []
           const both = /^order both$/i.test(browseText) && offered.length >= 2
-          const selected = namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
+          const pair = countedDishPair(message)
+          const allVersions = allVersionsRequest.exec(message)
+          const selected = !searchElsewhere && namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
             ? offered.find(option => menuDishName(option.name) === namedRequest.query &&
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
-          const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
+          const namedCartLines = !searchElsewhere && named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
           if (mixedSizes && !choice) {
             text('Which dish are those sizes for? Tell me the dish name so I can check prices and delivery estimates.')
-          } else if (!mixedSizes && asksForTwoCountedDishes(browseText.toLowerCase())) {
-            mealSuggestions = offered.length ? offered : undefined
-            text('I left your cart as it was. Which dish would you like me to add first? Each checkout is for one restaurant.')
+          } else if (allVersions) {
+            const version = allVersions[1].toLowerCase()
+            const restaurant = allVersions[2].trim().toLowerCase().replace(/^biryani up (?=\d)/, 'biryani hub ')
+            const { diet, maxEta } = cart.constraints
+            const result = await execute('search_restaurants', { query: restaurant, diet, max_eta_minutes: maxEta, exclude_allergens: cartAllergens, limit: 30 })
+            const venues = result.restaurants as SearchVenue[] | undefined
+            const venue = venues?.find(candidate => candidate.name.toLowerCase() === restaurant)
+            const listings = venue?.matchingDishes.filter(dish => menuVariant(dish.name) === version) ?? []
+            if (!venues) text(String(result.error ?? 'I couldn’t check that restaurant right now.'))
+            else if (!venue || !listings.length) text(`I couldn’t find eligible ${version} listings there. Your cart is as it was.`)
+            else {
+              mealSuggestions = listings.map(dish => ({ id: dish.id, name: dish.name, restaurantId: venue.id, restaurant: venue.name }))
+              if (cart.lines.length && cart.quote?.restaurantId !== venue.id) {
+                text(`Your cart is from another restaurant. Here are eligible listings at **${venue.name}**:\n\n${listings.map(menuLine).join('\n')}`)
+              } else if (listings.length > 12) {
+                text(`Which of these ${version} listings at **${venue.name}** would you like?\n\n${listings.map(menuLine).join('\n')}`)
+              } else {
+                const items = listings.map(dish => ({ dish_id: dish.id, quantity: 1 }))
+                const edit = await execute('add_to_cart', items.length > 1 ? { items } : items[0])
+                if (changed) text(`I added ${items.length} ${version} ${items.length === 1 ? 'listing' : 'listings'} from **${venue.name}**.`)
+                else if (!budget.approval) {
+                  text(`${cartEditError(edit, 'I couldn’t add these listings.')}\n\nWhich would you like from **${venue.name}**?\n\n${listings.map(menuLine).join('\n')}`)
+                }
+              }
+            }
+          } else if (!mixedSizes && pair) {
+            const requests = pair.map(parseNamedAdd)
+            if (requests.every(request => request && !Object.keys(request.constraints).length)) {
+              const { diet, maxEta } = cart.constraints
+              const groups = []
+              for (const request of requests) {
+                const { query, variant, quantity } = request!
+                const result = await execute('search_restaurants', { query, diet, max_eta_minutes: maxEta, exclude_allergens: cartAllergens, limit: 30 })
+                const venues = result.restaurants as SearchVenue[] | undefined
+                if (!venues) break
+                const matches = new Map<string, { dish: MenuDish; quantity: number; restaurant: string }>()
+                for (const venue of venues) {
+                  const dish = venue.matchingDishes.filter(dish => menuDishName(dish.name) === query && (!variant || menuVariant(dish.name) === variant))
+                    .sort((a, b) => a.pricePaise - b.pricePaise || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
+                  if (dish) matches.set(venue.id, { dish, quantity, restaurant: venue.name })
+                }
+                groups.push(matches)
+              }
+              const [first, second] = groups
+              const offeredVenue = offered.length && offered.every(option => option.restaurantId === offered[0].restaurantId) &&
+                requests.every(request => offered.some(option => menuDishName(option.name) === request?.query &&
+                  (!request.variant || menuVariant(option.name) === request.variant)))
+                ? offered[0].restaurantId : undefined
+              const plans = second ? [...first].flatMap(([id, dish]) => {
+                const other = second.get(id)
+                if (!other || (offeredVenue && offeredVenue !== id) || (cart.lines.length && cart.quote?.restaurantId !== id)) return []
+                return [{ dishes: [dish, other], total: dish.dish.pricePaise * dish.quantity + other.dish.pricePaise * other.quantity }]
+              }).sort((a, b) => a.total - b.total) : []
+              const plan = plans[0]
+              if (!second) text('I couldn’t finish checking both dishes. Your cart is as it was.')
+              else if (!plan) {
+                mealSuggestions = offered.length ? offered : undefined
+                text('I couldn’t match both dishes at one eligible restaurant for this cart. Which dish would you like me to add first?')
+              } else {
+                const edit = await execute('add_to_cart', { items: plan.dishes.map(({ dish, quantity }) => ({ dish_id: dish.id, quantity })) })
+                if (changed) text(`I added ${plan.dishes.map(({ dish, quantity }) => `${quantity} × **${dish.name}**`).join(' and ')} from **${plan.dishes[0].restaurant}** for ${rupees(plan.total)}.`)
+                else if (!budget.approval) text(cartEditError(edit, 'I couldn’t add both dishes. Your cart is as it was.'))
+              }
+            } else text('Which dish would you like me to add first? I left your cart as it was.')
           } else if (both && offered.length > 2) {
             mealSuggestions = offered
             text('Which two dishes from the list did you mean?')
@@ -452,7 +523,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               for (const id of ids.slice(0, 3)) {
                 const menu = await execute('get_menu', {
                   restaurant_id: id, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
-                  max_total: maxTotal, strict_budget: strictBudget,
+                  max_total: Math.min(maxTotal ?? Infinity, profile.budgetPaise / 100), strict_budget: strictBudget && maxTotal !== undefined && maxTotal <= profile.budgetPaise / 100,
                 })
                 const dishes = (menu.dishes as (MenuDish & { eligible: boolean })[] | undefined)?.filter(dish => dish.eligible)
                 const venue = menu.restaurant as { name: string } | undefined
@@ -466,6 +537,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const { diet, excludeAllergens, maxEta } = cart.constraints
             const menu = await execute('get_menu', {
               restaurant_id: cart.quote.restaurantId, diet, exclude_allergens: excludeAllergens, max_eta_minutes: maxEta,
+              max_total: profile.budgetPaise / 100,
             })
             const dishes = menu.dishes as (MenuDish & { eligible: boolean })[] | undefined
             const venue = menu.restaurant as { name: string } | undefined
@@ -487,15 +559,20 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               const sections = venues.map(venue => `### ${venue.name}\n\n${distinctDishes(venue.matchingDishes, 3).map(menuLine).join('\n')}`)
               text(`Here are options in **${city}** that fit your profile and budget.\n\n${sections.join('\n\n')}\n\nAsk for the full menus or tell me which dish you’d like.`)
             }
-          } else if (choice && (sizeAnswer || mixedSizes)) {
-            const selections = (mixedSizes ?? [{ variant: sizeAnswer, quantity: choice.quantity }]).flatMap(({ variant, quantity }) => {
+          } else if (choice && (sizeAnswer || mixedSizes || quotedPrice || dishSize)) {
+            const selections = (mixedSizes ?? [{ variant: sizeAnswer ?? dishSize ?? priceChoices[0]?.variant, quantity: choice.quantity }]).flatMap(({ variant, quantity }) => {
               const option = choice.options.find(candidate => candidate.variant === variant)
               return option ? [{ option, quantity }] : []
             })
             if (cart.version !== choice.cartVersion) text('Your cart changed. Please ask for the dish again to see the current size options.')
+            else if (priceChoices.length > 1) {
+              pending = choice
+              text(`More than one option costs ${rupees(priceChoices[0].pricePaise)}. Which version do you want?\n\n${variantQuestion(choice)}`)
+              emit({ type: 'choice', kind: 'portion', options: choice.options.map(candidate => candidate.variant) })
+            }
             else if (selections.length !== (mixedSizes?.length ?? 1)) {
               pending = choice
-              text(`One of those sizes isn’t available for this request.\n\n${variantQuestion(choice)}`)
+              text(`${quotedPrice ? 'That price isn’t among the current choices.' : 'One of those sizes isn’t available for this request.'}\n\n${variantQuestion(choice)}`)
               emit({ type: 'choice', kind: 'portion', options: choice.options.map(candidate => candidate.variant) })
             } else {
               const items = selections.map(({ option, quantity }) => ({ dish_id: option.dishId, quantity }))
@@ -580,14 +657,22 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 const cartLimit = maxTotal === undefined ? Infinity : Math.round(maxTotal * 100) - Number(Boolean(strictBudget))
                 const limit = Math.min(requestLimit, savedBudget)
                 const existingTotal = cart.quote?.totalPaise ?? 0
-                const allListings = venues
+                const repeat = named && input.type === 'message' && /^(?:ek aur ba[ar]r?|fir se|phir se)\b/i.test(input.text)
+                const latest = (searchElsewhere || repeat) && !cart.quote?.restaurantId
+                  ? (await commerce.orderHistory(userId, 0)).orders.find(order => order.status !== 'CANCELLED') : undefined
+                const originalRestaurant = searchElsewhere
+                  ? cart.quote?.restaurantId ?? latest?.restaurantId
+                  : undefined
+                const preferredRestaurant = repeat && latest?.lines.some(line => menuDishName(line.name) === named.query) ? latest.restaurantId : undefined
+                const allListings = venues.filter(venue => venue.id !== originalRestaurant)
                   .flatMap(venue => venue.matchingDishes
                     .filter(dish => !named || (matchesCatalogueName(menuDishName(dish.name), named.query) &&
                       (!named.variant || named.variant === menuVariant(dish.name))))
                     .map(dish => ({ ...dish, restaurant: venue.name, restaurantId: venue.id })))
                 const listings = allListings.filter(dish => !cart.quote?.restaurantId || dish.restaurantId === cart.quote.restaurantId)
                 const candidates = listings.filter(dish => existingTotal + dish.pricePaise * count <= limit)
-                  .sort((a, b) => (count > 1 ? a.pricePaise - b.pricePaise : 0) ||
+                  .sort((a, b) => Number(b.restaurantId === preferredRestaurant) - Number(a.restaurantId === preferredRestaurant) ||
+                    (count > 1 || named?.variant ? a.pricePaise - b.pricePaise : 0) ||
                     b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))
                 const match = candidates[0]
                 const alternative = named && !listings.length && cart.quote?.restaurantId

@@ -619,6 +619,80 @@ test('Genie clarifies a two-dish voice request without changing the cart or appr
   assert((await message('yes', user)).some(event => event.type === 'order'))
 })
 
+test('Genie resolves spoken menu versions and adds two same-restaurant dishes together', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Named versions and same-restaurant pairs should be resolved directly from catalogue data')
+  })
+  const profile = { city: 'Hyderabad', diet: 'jain', allergens: ['egg', 'gluten', 'shellfish', 'soy', 'tree_nut'] }
+  const user = await identity(650, profile)
+  const pair = 'order 1 sprout chart special and one millet Khichdi special'
+  const bulk = await message('order all special items from Biryani up 70', user)
+  assert(bulk.some(event => event.type === 'delta' && /₹1,013\.00.*Biryani Hub 70/s.test(event.text)))
+  assert.equal(approval(bulk), undefined)
+  const selected = await message(pair, user)
+  const preview = approval(selected)
+  assert.equal(preview?.quote?.restaurantId, 'R070')
+  assert.equal(preview.totalPaise, 60800)
+  assert.deepEqual(preview.quote?.lines.map(line => [line.dishId, line.quantity]), [['D1731', 1], ['D1744', 1]])
+  assertNoOrder(selected)
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+
+  const menuOrder = await message('order idli sambar combo', user)
+  assert.equal(approval(menuOrder)?.quote?.lines[0].name, 'Idli Sambar (Combo)')
+  assert.equal(approval(menuOrder)?.totalPaise, 27200)
+  assertNoOrder(menuOrder)
+
+  const smallerBudget = await identity(550, profile)
+  await message('order all special items from Biryani up 70', smallerBudget)
+  const rejected = await message(pair, smallerBudget)
+  assert(rejected.some(event => event.type === 'delta' && /₹608\.00.*saved budget/.test(event.text)))
+  assert.equal(approval(rejected), undefined)
+  assert(rejected.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
+  assertNoOrder(rejected)
+  const idli = await message('nahin mujhe abhi idli sambhar hi khana hai to tum idli sambhar order karo', smallerBudget)
+  assert(idli.some(event => event.type === 'choice' || (event.type === 'approval' && event.approval?.quote?.lines[0].name.startsWith('Idli Sambar'))))
+  assertNoOrder(idli)
+})
+
+test('Genie resolves repeat Combo requests and searches a different restaurant when asked', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('The spoken repeat and alternate restaurant requests should use catalogue data')
+  })
+  const user = await identity(650, { city: 'Hyderabad', diet: 'jain', allergens: ['egg', 'gluten', 'shellfish', 'soy'] })
+  assert.equal((await fetch(host + '/cart/items', {
+    method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D0229' }),
+  })).status, 200)
+  assert(approval(await message('Review my cart', user)))
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+  const repeat = await message('Ek Aur bar lemon rice is bar combo add kar lo', user)
+  assert.equal(approval(repeat)?.quote?.lines[0].dishId, 'D0233')
+  assertNoOrder(repeat)
+  const other = await message('Nahin Nahin Mujhe to Koi Aur restaurant se lekin mujhe lemon rice order kar do', user)
+  assert.equal(approval(other)?.kind, 'replace')
+  assert.notEqual(approval(other)?.quote?.restaurantId, 'R010')
+  assertNoOrder(other)
+})
+
+test('Genie accepts a quoted price or named size for the pending dish', async t => {
+  const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Choosing a displayed price or size should not call the model')
+  })
+  const profile = { city: 'Hyderabad', diet: 'jain', allergens: ['egg', 'gluten', 'shellfish', 'soy'] }
+  for (const byPrice of [true, false]) {
+    const user = await identity(650, profile)
+    const menu = await message('millet Khichdi order kar do', user)
+    const reply = menu.filter(event => event.type === 'delta').map(event => event.text).join('')
+    const large = /Millet Khichdi \(Large\)\*\* · ₹([\d,]+)\.00 each/.exec(reply)
+    assert(large, reply)
+    const price = Number(large[1].replaceAll(',', ''))
+    assert.equal(reply.split(`₹${large[1]}.00 each`).length, 2, reply)
+    const selected = await message(byPrice ? `${price} wali` : 'millet Khichdi Lal large kar do', user)
+    assert.equal(approval(selected)?.quote?.lines[0].name, 'Millet Khichdi (Large)')
+    assert.equal(approval(selected)?.totalPaise, price * 100)
+    assertNoOrder(selected)
+  }
+})
+
 test('Genie quotes portion prices and ETAs and adds a spoken mix as one cart edit', async t => {
   const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The spoken Sprouts Chaat request and portion reply should use the catalogue without the model')
