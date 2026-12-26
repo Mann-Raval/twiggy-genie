@@ -141,6 +141,7 @@ export function parseRestaurantRecommendation(message: string) {
 export function parseNamedAdd(message: string) {
   let normalized = message.trim().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ')
     .replace(/,? and update (?:(?:my|the) )?cart[.!]?$/i, '')
+    .replace(/^((?:please )?(?:order|add) .+?) for me(?: right now| now)?[.!]?$/i, '$1')
     .replace(/^(?:please )?make (?:it )?(\d{1,2}) (?=\p{L})/iu, 'order $1 ')
     .replace(/^((?:please )?(?:add|order) \d{1,2} [\p{L}][\p{L}0-9 &()'-]{1,79}) for (?:the office|work)[.!]?$/iu, '$1')
   const servings = /^(?:(?:please )?(add|order) )?(?:an? )?([\p{L}][\p{L}0-9 &()'-]{1,79}?) for (one|two|three|four|five|\d{1,2})(?: people)?[.!]?$/iu.exec(normalized)

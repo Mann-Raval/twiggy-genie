@@ -769,6 +769,59 @@ test('Genie distinguishes a restaurant switch from a real allergy exclusion', as
   assertNoOrder(blocked)
 })
 
+test('Genie resolves spoken Idli additions and accepts the spoken restaurant switch', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('The screenshot ordering phrases should use the catalogue directly')
+  })
+  const profile = { city: 'Hyderabad', diet: 'jain', allergens: ['egg', 'gluten', 'shellfish', 'soy'] }
+  for (const phrase of ['Mere Liye idli sambhar add kar do', 'order idli sambhar for me right now']) {
+    const user = await identity(650, profile)
+    const selection = await message(phrase, user)
+    assert(selection.some(event => event.type === 'complete' && event.modelUsed === false))
+    assert(approval(selection)?.quote?.lines[0].name.startsWith('Idli Sambar') || selection.some(event => event.type === 'choice'))
+    assertNoOrder(selection)
+  }
+
+  const user = await identity(650, profile)
+  for (const dishId of ['D0238', 'D0233']) {
+    assert.equal((await fetch(host + '/cart/items', { method: 'POST', headers: user, body: JSON.stringify({ dishId }) })).status, 200)
+  }
+  const proposed = await message('Ek mendu Vada order kar sakte ho mere liye to medu vada order kar lo', user)
+  assert.equal(approval(proposed)?.kind, 'replace')
+  assert.equal(approval(proposed)?.quote?.lines.length, 1)
+  assert.match(approval(proposed)?.quote?.lines[0].name ?? '', /^Medu Vada/)
+  assert(proposed.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 2))
+  const switched = await message('han replace kar do', user)
+  assert.equal(approval(switched)?.kind, 'checkout')
+  assert.deepEqual(approval(switched)?.quote, approval(proposed)?.quote)
+  assertNoOrder(switched)
+  assert((await message('han', user)).some(event => event.type === 'order'))
+})
+
+test('Genie turns a model restaurant conflict into a real offer without deleting anything', async t => {
+  const { host, identity, message, approval, assertNoOrder } = await startGenie(t, async ({ execute, text }) => {
+    assert.equal((await execute('add_to_cart', { operation: 'remove', dish_id: 'D0238' })).code, 'EXPLICIT_REMOVAL_REQUIRED')
+    assert.equal((await execute('add_to_cart', { dish_id: 'D0835' })).code, 'RESTAURANT_MISMATCH')
+    assert.equal((await execute('preview_order', {})).code, 'CART_EDIT_BLOCKED')
+    text('I replaced the cart already. Should I do it again?')
+  })
+  const user = await identity(650, { city: 'Hyderabad', diet: 'jain', allergens: [] })
+  for (const dishId of ['D0238', 'D0233']) {
+    assert.equal((await fetch(host + '/cart/items', { method: 'POST', headers: user, body: JSON.stringify({ dishId }) })).status, 200)
+  }
+  const proposed = await message('Could you get the Medu Vada combo from the spot we discussed?', user)
+  assert.equal(approval(proposed)?.kind, 'replace')
+  assert.equal(approval(proposed)?.totalPaise, 27700)
+  assert(!proposed.some(event => event.type === 'delta' && /already|again/.test(event.text)))
+  assert(proposed.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 2))
+  assertNoOrder(proposed)
+  const switched = await message('han replace kar do', user)
+  assert.equal(approval(switched)?.kind, 'checkout')
+  assert.deepEqual(approval(switched)?.quote?.lines.map(line => line.dishId), ['D0835'])
+  assertNoOrder(switched)
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

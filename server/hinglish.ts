@@ -24,7 +24,7 @@ export function hinglishRequest(message: string): string | null {
   if (/^(?:cart dikhao|cart mein kya hai)$/.test(value)) return 'review my cart'
   if (/^(?:(?:mere liye )?(?:abhi )?)menu mein jo bhi hai u[sn]e double karke order kar do$/.test(value)) return 'double what is on the menu'
   if (/^(?:cart mein jo(?: bhi)? hai use double (?:kar do|karke order kar do)|cart double kar do)$/.test(value)) return 'double my cart'
-  if (/^haan(?: confirm karo)?$/.test(value)) return 'yes'
+  if (/^ha(?:a)?n(?: confirm karo)?$/.test(value)) return 'yes'
   if (/^(?:nahi|nahin|nahi chahiye)$/.test(value)) return 'no'
 
   const quantity = /^(?:isko )?(ek|do|teen|chaar|paanch|\d{1,2}) kar do$/.exec(value)
@@ -60,9 +60,14 @@ export function hinglishRequest(message: string): string | null {
   const reorder = /^(?:ek aur ba[ar]r?|fir se|phir se) ([a-z][a-z -]+?) (?:is ba[ar]r? )?(?:(small|medium|large|regular|combo|special) )?(?:add|order) kar (?:lo|do)(?: is ba[ar]r?)?$/.exec(value)
   if (reorder) return ['add', reorder[1], reorder[2]].filter(Boolean).join(' ')
 
-  const single = /^(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?) order (?:kar (?:do|lo)|karo)(?: chalo)?$/.exec(value)
+  const askedTwice = /^(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?) order kar sakte ho mere liye to ([a-z][a-z -]+?) order kar lo$/.exec(value)
+  if (askedTwice && askedTwice[2].replace(/^mendu vada$/, 'medu vada') === askedTwice[3].replace(/^mendu vada$/, 'medu vada')) {
+    return ['order', quantities[askedTwice[1]] ?? askedTwice[1], askedTwice[3]].filter(Boolean).join(' ')
+  }
+
+  const single = /^(?:aur )?(?:(?:mere liye|mujhe|abhi|abhi ke liye) )*(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?([a-z][a-z -]+?)(?: bhi)? (order|add) (?:kar (?:do|lo)|karo)(?: chalo)?$/.exec(value)
   if (single && !/\b(?:aur|ya)\b/.test(single[2])) {
-    return ['order', quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
+    return [single[3], quantities[single[1]] ?? single[1], single[2].replace(/^sprouts (?:chat|chart)$/, 'sprouts chaat')].filter(Boolean).join(' ')
   }
 
 

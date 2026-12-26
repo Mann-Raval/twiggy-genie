@@ -9,7 +9,7 @@ import { countedDishPair, dishFromAnotherRestaurant, hinglishRequest } from './h
 import { mealTime } from './meal-time'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
-import { conversations, users, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
+import { conversations, dishes, users, type PendingApproval, type PendingTurn, type PendingVariant } from './schema'
 import {
   asksForCartPreview, asksForMoreSpice, deliveryTimeAnswer, isPortionSize, menuDishName, menuVariant,
   parseCuisineAllergy, parseDessertOrder, parseDietMealOrder, parseLightMealOrder, parseMilderSwap, parseNamedAdd, parseQuickOrder,
@@ -65,7 +65,7 @@ export type GeniePlanner = (context: {
 
 const modelTools = new Set(['search_restaurants', 'get_menu', 'view_cart', 'add_to_cart', 'track_order', 'preview_order'])
 const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]?$/iu
-const approveReplacement = /^(?:(?:yes[, ]+)?(?:switch restaurants|replace (?:my|the) cart)|(?:han|haan)[, ]+kisi aur restaurant se kar do order(?: to)?)[.!]?$/i
+const approveReplacement = /^(?:(?:yes[, ]+)?(?:switch restaurants|replace (?:my|the) cart)|(?:ha(?:a)?n[, ]+)?replace kar do|ha(?:a)?n[, ]+kisi aur restaurant se kar do order(?: to)?)[.!]?$/i
 const usualRequest = /^(?:(?:(?:please )?(order|reorder|get me)|what(?: is|'s|’s)) )?my (?:usual|ususal|usaul)[.!?]?$/i
 const interruptedReply = 'Genie’s previous reply was interrupted. Check your cart before sending the request again.'
 function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
@@ -264,7 +264,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 : `Order placed for ${rupees(order.totalPaise)}. This is a simulated delivery.`)
             }
           }
-        } else if (input.type === 'message' && affirm.test(intent)) {
+        } else if (input.type === 'message' && (affirm.test(intent) || approveReplacement.test(intent))) {
           if (choice) { pending = choice; text(variantQuestion(choice)) }
           else if (review) {
             const cart = await readCart()
@@ -312,22 +312,41 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const doubleCart = /^double (?:my|the) cart[.!]?$/i.test(message)
           const quantity = doubleCart ? (cart.lines[0]?.quantity ?? 1) * 2 : requestedQuantity(message)
           const usualIntent = usualRequest.exec(message.replace(/\s+/g, ' '))
+          const explicitRemoval = /^(?:please )?(?:remove|delete) [\p{L}\p{N} ()'-]+(?:[.!])?$/iu.test(message) && !/\b(?:and|then)\b/i.test(message)
           let changed = false
           let reviewRequested = false
           const budget = { approval: null as PendingApproval | null }
           let latestVersion = cart.version
           let modelSignal: AbortSignal | undefined
+          let blockedSwitch: Args | undefined
+          let unauthorizedRemoval = false
           let dispatch: Promise<unknown> = Promise.resolve()
+          function offerSwitch(dish: MenuDish & { restaurant: string; restaurantId: string }, count: number, filters?: Args) {
+            const totalPaise = dish.pricePaise * count
+            pending = { id: randomUUID(), kind: 'replace', totalPaise, expiresAt: new Date(clock().getTime() + 300000).toISOString(),
+              quote: { restaurantId: dish.restaurantId, totalPaise, etaMinutes: dish.etaMinutes,
+                lines: [{ dishId: dish.id, name: dish.name, quantity: count, unitPricePaise: dish.pricePaise, etaMinutes: dish.etaMinutes }] },
+              edit: { dish_id: dish.id, quantity: count, operation: 'replace_cart', expected_version: cart.version,
+                expected_total_paise: totalPaise, request_id: randomUUID(), constraints: withChatAllergens(filters ?? {}) },
+            }
+            text(`I found **${count} × ${dish.name}** at **${dish.restaurant}** for **${rupees(totalPaise)} total**, about **${dish.etaMinutes} min**. Your cart is from another restaurant. Should I replace its items with this selection?`)
+          }
           const execute = (name: string, args: Args): Promise<Args> => {
             const next = dispatch.then(async () => {
               modelSignal?.throwIfAborted()
               if (!modelTools.has(name)) return { code: 'TOOL_NOT_AVAILABLE' }
               if (name === 'preview_order') {
+                if (blockedSwitch || unauthorizedRemoval) return { code: 'CART_EDIT_BLOCKED' }
                 reviewRequested = true
                 return { status: 'The app will present the current valid cart for review.' }
               }
               if (name === 'add_to_cart' && budget.approval) return { code: 'APPROVAL_PENDING' }
               if (name === 'add_to_cart' && args.operation === 'replace_cart') return { code: 'ASK_BEFORE_SWITCHING' }
+              if (name === 'add_to_cart' && blockedSwitch) return { code: 'ASK_BEFORE_SWITCHING' }
+              if (name === 'add_to_cart' && modelSignal && args.operation === 'remove' && !explicitRemoval) {
+                unauthorizedRemoval = true
+                return { code: 'EXPLICIT_REMOVAL_REQUIRED' }
+              }
               const edit = name === 'search_restaurants' || name === 'get_menu' ? withChatAllergens(args) : { ...args }
               if (name === 'add_to_cart') {
                 if (chatAllergens.length) edit.constraints = withChatAllergens((edit.constraints as Args | undefined) ?? {})
@@ -344,6 +363,9 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 } else if (data.budgetChallenge) {
                   budget.approval = { id: randomUUID(), kind: 'budget', challenge: String(data.budgetChallenge),
                     edit, totalPaise: Number(data.proposedTotalPaise), expiresAt: String(data.expiresAt) }
+                } else if (modelSignal && data.code === 'RESTAURANT_MISMATCH') {
+                  blockedSwitch = edit
+                  reviewRequested = false
                 }
               }
               const { budgetChallenge: _budgetChallenge, confirmation_id: _confirmation, second_confirmation: _second, ...safe } = data
@@ -675,7 +697,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                     (count > 1 || named?.variant ? a.pricePaise - b.pricePaise : 0) ||
                     b.rating - a.rating || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))
                 const match = candidates[0]
-                const alternative = named && !listings.length && cart.quote?.restaurantId
+                const alternative = named && !match && (!listings.length || (hinglish && /^order /.test(message))) && cart.quote?.restaurantId
                   ? allListings.filter(dish => dish.restaurantId !== cart.quote?.restaurantId && dish.pricePaise * count <= Math.min(limit, cartLimit))
                     .sort((a, b) => a.pricePaise - b.pricePaise || a.etaMinutes - b.etaMinutes || a.id.localeCompare(b.id))[0]
                   : undefined
@@ -701,14 +723,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                   text(variantQuestion(question))
                   emit({ type: 'choice', kind: 'portion', options: question.options.map(option => option.variant) })
                 } else if (alternative) {
-                  const totalPaise = alternative.pricePaise * count
-                  pending = { id: randomUUID(), kind: 'replace', totalPaise, expiresAt: new Date(clock().getTime() + 300000).toISOString(),
-                    quote: { restaurantId: alternative.restaurantId, totalPaise, etaMinutes: alternative.etaMinutes,
-                      lines: [{ dishId: alternative.id, name: alternative.name, quantity: count, unitPricePaise: alternative.pricePaise, etaMinutes: alternative.etaMinutes }] },
-                    edit: { dish_id: alternative.id, quantity: count, operation: 'replace_cart', expected_version: cart.version,
-                      expected_total_paise: totalPaise, request_id: randomUUID(), constraints: withChatAllergens(constraints) },
-                  }
-                  text(`I found **${count} × ${alternative.name}** at **${alternative.restaurant}** for **${rupees(totalPaise)} total**, about **${alternative.etaMinutes} min**. Your cart is from another restaurant. Should I replace its items with this selection?`)
+                  if (listings.length) text('Adding this item at your current restaurant would put the cart over your limit.\n\n')
+                  offerSwitch(alternative, count, constraints)
                 } else if (!match && quick) {
                   const milder = await execute('search_restaurants', { ...quick, limit: 1 })
                   const hasMilder = Array.isArray(milder.restaurants) && milder.restaurants.length > 0
@@ -824,11 +840,13 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const deadline = AbortSignal.timeout(38000)
             const stopModel = new AbortController()
             modelSignal = AbortSignal.any([signal, deadline, stopModel.signal])
+            let modelReply = ''
             try {
               modelUsed = true
               await planner({ city, savedProfile: { diet: profile.diet, allergens: profile.allergens }, chatAllergens, messages, tools: tools.filter(tool => modelTools.has(tool.name)).map(tool => ({
                 name: tool.name, description: tool.description, inputSchema: tool.inputSchema,
-              })), cart, execute, text, signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
+              })), cart, execute, text: delta => { if (cart.lines.length) modelReply += delta; else text(delta) },
+              signal: modelSignal, usage: usage => emit({ type: 'usage', ...usage }) })
               modelSignal.throwIfAborted()
             } catch (error) {
               stopModel.abort()
@@ -836,14 +854,47 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               signal.throwIfAborted()
               const transient = deadline.aborted ||
                 (error instanceof GenieProviderError && (error.status === 429 || (error.status ?? 0) >= 500))
-              if (!transient || (!changed && !budget.approval)) {
+              if (!transient || (!changed && !budget.approval && !blockedSwitch && !unauthorizedRemoval)) {
                 if (deadline.aborted) throw new GenieModelTimeout()
                 throw error
               }
-              reply = ''
-              text(budget.approval
-                ? 'The cart edit needs budget approval.'
-                : 'The cart update went through.')
+              if (budget.approval || changed) {
+                reply = ''
+                modelReply = ''
+                text(budget.approval ? 'The cart edit needs budget approval.' : 'The cart update went through.')
+              }
+            }
+            if (blockedSwitch && !changed) {
+              const { dish_id, operation, constraints: editFilters } = blockedSwitch
+              const count = Number(blockedSwitch.quantity ?? 1)
+              if (typeof dish_id === 'string' && (!operation || operation === 'add')) {
+                const [requested] = await db.select({ name: dishes.name }).from(dishes).where(eq(dishes.id, dish_id))
+                if (requested) {
+                  const filters = (editFilters ?? {}) as Args
+                  const maxEta = Math.min(cart.constraints.maxEta ?? Infinity, Number(filters.max_eta_minutes ?? Infinity))
+                  const diet = ['jain', 'veg', 'eggetarian', 'nonveg'].find(value => value === filters.diet || value === cart.constraints.diet)
+                  const { data } = await runTool('search_restaurants', withChatAllergens({ ...filters, query: menuDishName(requested.name), limit: 30,
+                    ...(diet && { diet }),
+                    exclude_allergens: [...new Set([...cartAllergens, ...((filters.exclude_allergens ?? []) as string[])])],
+                    ...(Number.isFinite(maxEta) && { max_eta_minutes: maxEta }),
+                  }))
+                  const venues = data.restaurants as SearchVenue[] | undefined
+                  const venue = venues?.find(candidate => candidate.id !== cart.quote?.restaurantId && candidate.matchingDishes.some(dish => dish.id === dish_id))
+                  const dish = venue?.matchingDishes.find(dish => dish.id === dish_id)
+                  const total = (dish?.pricePaise ?? Infinity) * count
+                  const withinOrderLimit = (amount: unknown, strict: unknown) => typeof amount !== 'number' || total <= Math.round(amount * 100) - Number(strict === true)
+                  if (dish && venue && total <= profile.budgetPaise && withinOrderLimit(filters.max_total, filters.strict_budget) &&
+                      withinOrderLimit(cart.constraints.maxTotal, cart.constraints.strictBudget)) {
+                    offerSwitch({ ...dish, restaurant: venue.name, restaurantId: venue.id }, count, filters)
+                  }
+                }
+              }
+              if (!pending) text('I couldn’t add that selection to the current cart because it uses another restaurant. Your cart is unchanged. Tell me the dish you’d like to check for a separate checkout.')
+            } else if (unauthorizedRemoval && !changed) {
+              reviewRequested = false
+              text('Your cart is unchanged. Tell me which dish you’d like to add, or use the cart controls to remove an item.')
+            } else if (modelReply) {
+              text(modelReply)
             }
           }
           if (budget.approval) {
