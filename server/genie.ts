@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage } from '../shared/chat'
+import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, MealSuggestion } from '../shared/chat'
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
 import { hinglishRequest } from './hinglish'
@@ -178,6 +178,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         let reply = ''
         let modelUsed = false
         let menuRestaurantIds: string[] | undefined
+        let mealSuggestions: MealSuggestion[] | undefined
         const text = (delta: string) => { reply += delta; emit({ type: 'delta', text: delta }) }
         let toolCount = 0
         const runTool = async (name: string, args: Args = {}) => {
@@ -355,9 +356,21 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const timedSuggestion = timedOrder || timeSuggestionRequest.test(browseText)
           const allMenus = fullMenusRequest.test(browseText)
           const previousReply = messages.at(-2)
+          const offered = previousReply?.mealSuggestions ?? []
+          const both = /^order both$/i.test(browseText) && offered.length >= 2
+          const selected = namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
+            ? offered.find(option => menuDishName(option.name) === namedRequest.query &&
+              (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (timedSuggestion) {
+          if (both && offered.length === 2 && offered[0].restaurantId !== offered[1].restaurantId) {
+            mealSuggestions = offered
+            text('These dishes are from different restaurants, so they need separate checkouts. Which one would you like to add first?')
+          } else if (selected) {
+            const edit = await execute('add_to_cart', { dish_id: selected.id })
+            if (changed) text(`I added **${selected.name}** from ${selected.restaurant} to your cart.`)
+            else if (!budget.approval) text(cartEditError(edit, 'That suggestion is no longer available. Ask for fresh options.'))
+          } else if (timedSuggestion) {
             if (timedOrder && cart.lines.length) {
               text('Your cart already has items. Say “review my cart” to see the current selection before choosing another meal.')
             } else {
@@ -367,7 +380,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               const history = await commerce.orderHistory(userId, 0)
               const latest = history.orders.find(order => order.status !== 'CANCELLED')
               const recent = new Set([...(cart.quote?.lines ?? []), ...(latest?.lines ?? [])].map(line => menuDishName(line.name)))
-              const options = venues?.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name }))) ?? []
+              const options = venues?.flatMap(venue => venue.matchingDishes.map(dish => ({ ...dish, restaurant: venue.name, restaurantId: venue.id }))) ?? []
               const fresh = options.filter(dish => !recent.has(menuDishName(dish.name)))
               const freshForPeriod = fresh.filter(dish => period.dishes.test(dish.name))
               const forPeriod = options.filter(dish => period.dishes.test(dish.name))
@@ -381,6 +394,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 if (changed) text(`I added **${first.name}** from ${first.restaurant} for ${rupees(first.pricePaise)}.`)
                 else if (!budget.approval) text(cartEditError(edit, 'That meal could not be added.'))
               } else {
+                mealSuggestions = suggestions.map(({ id, name, restaurantId, restaurant }) => ({ id, name, restaurantId, restaurant }))
                 const intro = candidates === freshForPeriod || candidates === forPeriod
                   ? `Here are ${period.label} options in **${city}**, based on India time:`
                   : `I didn’t find a ${period.label} match${forPeriod.length ? ' different from your recent meal' : ''}. Here are eligible alternatives in **${city}**:`
@@ -696,7 +710,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
         }
         await readCart()
         if (!reply) text('Tell me what you’d like to order or change.')
-        messages = [...messages, { role: 'assistant' as const, text: reply, deliveryCity: city, ...(menuRestaurantIds && { menuRestaurantIds }) }].slice(-32)
+        messages = [...messages, { role: 'assistant' as const, text: reply, deliveryCity: city, ...(menuRestaurantIds && { menuRestaurantIds }), ...(mealSuggestions && { mealSuggestions }) }].slice(-32)
         await save(userId, messages, pending)
         emit({ type: 'approval', approval: publicApproval(pending) })
         emit({ type: 'complete', messages, modelUsed })

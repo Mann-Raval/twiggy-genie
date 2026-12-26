@@ -10,6 +10,8 @@ test('Hinglish normalization preserves complete constraints and rejects ambiguou
   })
   assert.equal(hinglishRequest(phrase + ', without dairy'), null)
   assert.equal(hinglishRequest('Haan confirm karo, but make it three'), null)
+  assert.equal(hinglishRequest('Achcha To koi baat nahin mendu Vada order kar lo abhi ke liye'), 'order medu vada')
+  assert.equal(hinglishRequest('medu vada order kar lo abhi ke liye'), 'order medu vada')
 })
 
 test('quick ordering carries every constraint into both search and checkout', () => {

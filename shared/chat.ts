@@ -7,7 +7,8 @@ export const chatInput = z.discriminatedUnion('type', [
 ])
 
 export type ChatInput = z.infer<typeof chatInput>
-export type ChatMessage = { role: 'user' | 'assistant'; text: string; deliveryCity?: string; menuRestaurantIds?: string[] }
+export type MealSuggestion = { id: string; name: string; restaurantId: string; restaurant: string }
+export type ChatMessage = { role: 'user' | 'assistant'; text: string; deliveryCity?: string; menuRestaurantIds?: string[]; mealSuggestions?: MealSuggestion[] }
 export type ChatCart = EditReceipt & { blocker?: { code: string; message: string } | null }
 export type ChatApproval = { id: string; kind: 'budget' | 'checkout' | 'second'; totalPaise: number; expiresAt: string; quote?: Quote }
 export type ChatOrder = {

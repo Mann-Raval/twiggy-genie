@@ -16,12 +16,12 @@ export function hinglishRequest(message: string): string | null {
   const dessert = /^(?:mujhe )?kuchh? (?:sweet|meetha|mithai|dessert)(?: khana hai)?(?:,? to)? (?:kuchh? )?order kar do ₹?\s*(\d+(?:\.\d{1,2})?) (?:mein|me)$/.exec(value)
   if (dessert) return `order a dessert up to ₹${dessert[1]}`
 
-  const named = /^(?:(?:mujhe|(?:to )?mere liye) )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(?:(badi|small|medium|large|regular|special) )?((?:peanut |moongfali )?chikki|chill?i paneer)(?: (small|medium|large|regular|special))? (?:order kar do|order karo|de do|chahiye)$/.exec(value)
+  const named = /^(?:(?:achch?a|achha)(?: to koi baat nahi[n]?)? )?(?:(?:mujhe|(?:to )?mere liye) )?(?:(ek|do|teen|chaar|paanch|\d{1,2}) )?(?:(badi|small|medium|large|regular|special|combo) )?((?:peanut |moongfali )?chikki|chill?i paneer|men?du vada)(?: (small|medium|large|regular|special|combo))? (?:order kar (?:do|lo)|order karo|de do|chahiye)(?: abhi ke liye)?$/.exec(value)
   if (named) {
     const [, count, prefixSize, dish, suffixSize] = named
     if (prefixSize && suffixSize) return null
     const size = prefixSize ?? suffixSize
-    return ['order', count ? quantities[count] ?? count : '', size === 'badi' ? 'large' : size, dish.replace('moongfali', 'peanut').replace('chili paneer', 'chilli paneer')]
+    return ['order', count ? quantities[count] ?? count : '', size === 'badi' ? 'large' : size, dish.replace('moongfali', 'peanut').replace('chili paneer', 'chilli paneer').replace('mendu vada', 'medu vada')]
       .filter(Boolean).join(' ')
   }
 

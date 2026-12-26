@@ -493,7 +493,7 @@ test('Genie uses the actual saved exclusions and handles a budgeted Hinglish des
 })
 
 test('Genie suggests meals for India time and waits for a request before editing the cart', async t => {
-  const { message, approval, assertNoOrder, advance } = await startGenie(t, async () => {
+  const { identity, message, approval, assertNoOrder, advance } = await startGenie(t, async () => {
     assert.fail('Time-of-day recommendations should use the catalogue without the model')
   })
   advance(Date.parse('2026-12-25T03:00:00.000Z') - Date.now())
@@ -502,6 +502,8 @@ test('Genie suggests meals for India time and waits for a request before editing
   assert(morning.some(event => event.type === 'delta' && event.text.includes('breakfast options in **Bengaluru**')))
   assert(morning.filter(event => event.type === 'cart').every(event => !event.cart.lines.length))
   assert.equal(approval(morning), undefined)
+  const offered = morning.find(event => event.type === 'complete')?.messages.at(-1)?.mealSuggestions
+  assert(offered?.length)
   const order = await message('Order a meal for this time')
   assertNoOrder(order)
   assert(approval(order)?.quote?.lines.length)
@@ -510,6 +512,15 @@ test('Genie suggests meals for India time and waits for a request before editing
   assert(evening.some(event => event.type === 'delta' && event.text.includes('dinner options in **Bengaluru**')))
   assert(evening.filter(event => event.type === 'cart').every(event => event.cart.lines.length === 1))
   assertNoOrder(evening)
+
+  const another = await identity(600)
+  const browse = await message('What should I eat now?', another)
+  const selection = browse.find(event => event.type === 'complete')?.messages.at(-1)?.mealSuggestions?.[0]
+  assert(selection)
+  const choice = await message(`Order ${selection.name}`, another)
+  assert.equal(approval(choice)?.quote?.lines[0].dishId, selection.id)
+  assert.equal(approval(choice)?.quote?.restaurantId, selection.restaurantId)
+  assertNoOrder(choice)
 })
 
 test('Genie offers eligible alternatives when breakfast is unavailable and avoids the recent order', async t => {

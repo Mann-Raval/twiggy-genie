@@ -95,6 +95,8 @@ Menu browsing uses `search_restaurants` and `get_menu` directly. A nearby list s
 
 Time-of-day suggestions use the server clock in `Asia/Kolkata` and dish-name cues to rank items from the authenticated catalogue search. An explicit request to choose one uses the existing cart edit and checkout preview. The feature uses the seeded availability flag.
 
+An unambiguous reply naming a dish from the latest meal suggestions reuses its catalogue ID, so the cart gets the exact listing that Genie showed. If the two suggestions come from different restaurants and the user asks for both, Genie asks which one to add first and keeps the suggestions available for the next reply.
+
 Common Roman Hinglish commands map to the same typed intent paths as their English equivalents. The constrained spicy-order phrase carries the diet, peanut exclusion, price cap and delivery window into the existing parser. The chat keeps the original wording. Additional clauses go to the planner with their original text, and only an exact affirmation can approve an outstanding action.
 
 The authenticated profile supplies the delivery city to Genie, the model, and the shared commerce rules. Named requests for another supported delivery city direct the user to Profile. Saving a city change clears the conversation and its menu references. The cart and order history stay with the account. Checkout rejects previews tied to the previous profile revision, and an out-of-city cart item cannot be purchased.
