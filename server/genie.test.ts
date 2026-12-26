@@ -576,6 +576,31 @@ test('Genie offers eligible alternatives when breakfast is unavailable and avoid
   assertNoOrder(order)
 })
 
+test('Genie clarifies a two-dish voice request without changing the cart or approving an earlier preview', async t => {
+  const { identity, message, approval, assertNoOrder, advance } = await startGenie(t, async () => {
+    assert.fail('A counted two-dish request should ask for clarification before calling the model')
+  })
+  advance(Date.parse('2026-12-25T11:30:00.000Z') - Date.now())
+  const user = await identity(600, { city: 'Hyderabad', diet: 'veg', allergens: ['peanut'] })
+  const initial = approval(await message('Order Medu Vada (Combo)', user))
+  assert(initial?.quote)
+  const request = await message('mere liye ek minute Khichdi aur ek idli sambhar kar do', user)
+  assert(request.some(event => event.type === 'delta' && /Which dish would you like me to add first\?/.test(event.text)))
+  const carts = request.filter(event => event.type === 'cart')
+  assert(carts.length)
+  for (const event of carts) assert.deepEqual(event.cart.quote, initial.quote)
+  assert.equal(approval(request), undefined)
+  assertNoOrder(request)
+
+  const yes = await message('yes', user)
+  assert(yes.some(event => event.type === 'delta' && /Review my cart/.test(event.text)))
+  assert.equal(approval(yes), undefined)
+  assertNoOrder(yes)
+  const review = approval(await message('Review my cart', user))
+  assert.deepEqual(review?.quote, initial.quote)
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

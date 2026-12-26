@@ -5,7 +5,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, MealSuggestion } from '../shared/chat'
 import { matchesCatalogueName, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
-import { hinglishRequest } from './hinglish'
+import { asksForTwoCountedDishes, hinglishRequest } from './hinglish'
 import { mealTime } from './meal-time'
 import type { Database } from './db'
 import { CommerceError, type createCommerce } from './commerce'
@@ -269,8 +269,12 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const cart = await readCart()
             if (!cart.lines.length) text('Your cart is empty.')
             else pending = await showPreview(cart)
+          } else {
+            const cart = await readCart()
+            text(cart.lines.length
+              ? 'There’s no active confirmation. Say “Review my cart” to see a fresh checkout preview before confirming.'
+              : 'There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
           }
-          else text('There is no order or budget change waiting for confirmation. Tell me what you’d like to order or change.')
         } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(intent) && (previous || choice || review)) {
           text('Okay. Your cart is unchanged.')
         } else {
@@ -363,7 +367,13 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
           const namedCartLines = named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
-          if (both && offered.length === 2 && offered[0].restaurantId !== offered[1].restaurantId) {
+          if (asksForTwoCountedDishes(browseText.toLowerCase())) {
+            mealSuggestions = offered.length ? offered : undefined
+            text('I left your cart as it was. Which dish would you like me to add first? Each checkout is for one restaurant.')
+          } else if (both && offered.length > 2) {
+            mealSuggestions = offered
+            text('Which two dishes from the list did you mean?')
+          } else if (both && offered[0].restaurantId !== offered[1].restaurantId) {
             mealSuggestions = offered
             text('These dishes are from different restaurants, so they need separate checkouts. Which one would you like to add first?')
           } else if (selected) {
@@ -394,11 +404,15 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 if (changed) text(`I added **${first.name}** from ${first.restaurant} for ${rupees(first.pricePaise)}.`)
                 else if (!budget.approval) text(cartEditError(edit, 'That meal could not be added.'))
               } else {
-                mealSuggestions = suggestions.map(({ id, name, restaurantId, restaurant }) => ({ id, name, restaurantId, restaurant }))
+                const choices = distinctDishes([...suggestions, ...fresh], 3)
+                mealSuggestions = choices.map(({ id, name, restaurantId, restaurant }) => ({ id, name, restaurantId, restaurant }))
                 const intro = candidates === freshForPeriod || candidates === forPeriod
                   ? `Here are ${period.label} options in **${city}**, based on India time:`
                   : `I didn’t find a ${period.label} match${forPeriod.length ? ' different from your recent meal' : ''}. Here are eligible alternatives in **${city}**:`
-                text(`${intro}\n\n${suggestions.map(dish => `${menuLine(dish)} · ${dish.restaurant}`).join('\n')}\n\nTell me which dish you’d like, or say “Order a meal for now” and I’ll pick one for you to review.`)
+                const showOptions = (items: typeof choices) => items.map(dish => `${menuLine(dish)} · ${dish.restaurant}`).join('\n')
+                const alternatives = choices.slice(suggestions.length)
+                const extra = alternatives.length ? `\n\nOther options that fit your profile and budget:\n\n${showOptions(alternatives)}` : ''
+                text(`${intro}\n\n${showOptions(suggestions)}${extra}\n\nTell me which dish you’d like, or say “Order a meal for now” and I’ll pick one for you to review.`)
               }
             }
           } else if (cuisineAllergy) {

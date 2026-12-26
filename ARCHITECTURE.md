@@ -20,6 +20,8 @@ For supported cuisine requests that explicitly declare an allergy, Genie looks u
 
 When a named dish has multiple eligible portion sizes or a size and a separate listing without one, Genie asks the user to choose before editing the cart. A pending size choice stays separate from checkout approval and expires after five minutes. A size answer adds the selected catalogue item through MCP, and checkout still requires explicit confirmation. Genie can try a spicier listing of the same dish and size from the same restaurant, using the menu’s spice ratings.
 
+For supported English and Roman Hinglish requests that name two separately counted dishes, Genie asks which to add first before changing the cart. A clarification supersedes the previous chat approval. If the user says “yes” with cart items and no active approval, Genie directs them to request a fresh preview.
+
 REST and MCP share the commerce service. Cart edit receipts deduplicate retries within a user. Budget challenges expire after two minutes and bind the owner, edit, exact total, cart version, and profile revision. The simulator derives history from placement and cancellation timestamps. The event endpoint reads that same simulator and pushes the current status on connect and whenever it changes.
 
 ```text
@@ -93,7 +95,7 @@ Browser dictation writes to the editable chat composer. Only Send passes the tex
 
 Menu browsing uses `search_restaurants` and `get_menu` directly. A nearby list shows up to three restaurants and keeps their catalogue IDs with the reply. A full-menu follow-up reads those restaurants again with the current user restrictions. Both turns are read-only and can run without the model.
 
-Time-of-day suggestions use the server clock in `Asia/Kolkata` and dish-name cues to rank items from the authenticated catalogue search. An explicit request to choose one uses the existing cart edit and checkout preview. The feature uses the seeded availability flag.
+Time-of-day suggestions use the server clock in `Asia/Kolkata` and dish-name cues to rank items from the authenticated catalogue search. When there are fewer than three distinct choices for that period, Genie can fill the list with other eligible dishes and label them separately. An explicit request to choose one uses the existing cart edit and checkout preview. The feature uses the seeded availability flag.
 
 An unambiguous reply naming a dish from the latest meal suggestions reuses its catalogue ID, so the cart gets the exact listing that Genie showed. If the two suggestions come from different restaurants and the user asks for both, Genie asks which one to add first and keeps the suggestions available for the next reply.
 

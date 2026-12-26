@@ -1,5 +1,11 @@
 const quantities: Record<string, string> = { ek: '1', do: '2', teen: '3', chaar: '4', paanch: '5' }
 
+export function asksForTwoCountedDishes(message: string): boolean {
+  const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
+  return /^(?:(?:to )?mere liye |mujhe )?(?:ek|do|teen|chaar|paanch|\d{1,2}) \S.*? aur (?:ek|do|teen|chaar|paanch|\d{1,2}) \S.*? (?:(?:order )?kar (?:do|lo)|order karo|de do|chahiye)$/.test(value) ||
+    /^(?:please )?(?:order|add|get me) (?:one|two|three|four|five|\d{1,2}) \S.*? and (?:one|two|three|four|five|\d{1,2}) \S/.test(value)
+}
+
 // Recognize complete phrases. Extra clauses go to the planner with their original wording.
 export function hinglishRequest(message: string): string | null {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
