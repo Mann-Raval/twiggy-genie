@@ -889,6 +889,36 @@ test('Genie turns an entire model-proposed cart into one verified switch', async
   assertNoOrder(switched)
 })
 
+test('Spoken requests to place the current cart reopen checkout without placing an order', async t => {
+  const { host, identity, message, turn, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('Current-cart checkout requests should not call the model')
+  })
+  const user = await identity(650, { city: 'Hyderabad', diet: 'jain', allergens: [] })
+  const phrases = ['Nahin filhal Yahi order place kar do chalo', 'I said please the order man', 'I said place']
+  const empty = await message(phrases[0], user)
+  assert(empty.some(event => event.type === 'delta' && event.text.includes('Your cart is empty')))
+  assert.equal(approval(empty), undefined)
+  for (const dishId of ['D1134', 'D1143']) {
+    assert.equal((await fetch(host + '/cart/items', { method: 'POST', headers: user, body: JSON.stringify({ dishId }) })).status, 200)
+  }
+  const original = approval(await message('Review my cart', user))
+  assert(original)
+  for (const phrase of phrases) {
+    const response = await message(phrase, user)
+    const preview = approval(response)
+    assert.equal(preview?.kind, 'checkout')
+    assert.equal(preview.totalPaise, 54000)
+    assert.deepEqual(preview.quote, original.quote)
+    assert.notEqual(preview.id, original.id)
+    assertNoOrder(response)
+  }
+  const stale = await turn({ type: 'approve', approvalId: original.id }, user)
+  assert(stale.some(event => event.type === 'error'))
+  assertNoOrder(stale)
+  assert((await message('yes', user)).some(event => event.type === 'order'))
+  assertNoOrder(await message('yes', user))
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

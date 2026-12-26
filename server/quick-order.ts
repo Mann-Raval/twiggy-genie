@@ -118,7 +118,9 @@ export function parseCuisineAllergy(message: string) {
 }
 
 export function asksForCartPreview(message: string) {
-  return /^(?:please )?(?:(?:review|preview|show) (?:my |the )?cart|order what(?:'|’)s in (?:my |the )?cart)[.!]?$/i.test(message.trim().replace(/\s+/g, ' '))
+  const value = message.trim().replace(/[,.!?]+$/, '').replace(/\s+/g, ' ')
+  return /^(?:please )?(?:(?:review|preview|show) (?:my |the )?cart|order what(?:'|’)s in (?:my |the )?cart|(?:place|submit) (?:(?:this|the|my|current) )?order|check out)(?: please)?$/i.test(value) ||
+    /^i said (?:place(?: the order)?|please (?:place )?the order)(?: man)?$/i.test(value)
 }
 
 export function parseDessertOrder(message: string) {

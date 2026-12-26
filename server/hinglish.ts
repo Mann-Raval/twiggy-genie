@@ -24,6 +24,7 @@ export function hinglishRequest(message: string): string | null {
   const value = message.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?]+$/, '')
   if (/^(?:menu dikhao|menu mein kya hai|kya order kar sakta hoon|kya order kar sakti hoon)$/.test(value)) return 'show me the menu'
   if (/^(?:cart dikhao|cart mein kya hai)$/.test(value)) return 'review my cart'
+  if (/^(?:nahin? )?(?:(?:filhal|filhaal|abhi) )?(?:yahi|yehi|yeh wala|jo cart mein hai) order (?:place kar (?:do|lo)|kar do)(?: chalo)?$/.test(value)) return 'review my cart'
   if (/^(?:(?:mere liye )?(?:abhi )?)menu mein jo bhi hai u[sn]e double karke order kar do$/.test(value)) return 'double what is on the menu'
   if (/^(?:cart mein jo(?: bhi)? hai use double (?:kar do|karke order kar do)|cart double kar do)$/.test(value)) return 'double my cart'
   if (/^ha(?:a)?n(?: confirm karo)?$/.test(value)) return 'yes'

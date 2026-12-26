@@ -866,7 +866,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               }
             }
           } else if (asksForCartPreview(message)) {
-            reviewRequested = true
+            if (!cart.lines.length) text('Your cart is empty. Add a dish before reviewing your order.')
+            else pending = await showPreview(cart)
           } else if (message === 'double what is on the menu') {
             text('Which menu item should I order two of, or did you mean to double what’s already in your cart?')
           } else if (quantity !== null) {
