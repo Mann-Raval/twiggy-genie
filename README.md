@@ -167,7 +167,7 @@ Use a browser session or an evaluation bearer token. Run the seed before searchi
 | `GET /api/orders/:orderId` | Read order status and its simulated history. |
 | `POST /api/orders/:orderId/cancel` | Cancel through ACCEPTED. |
 
-For a quick checkout, mint a Bengaluru veg token with a ₹500 budget and peanut exclusion, add D2114 and confirm its preview. The simulator advances after 5, 12, 24 and 40 seconds from placement. It calculates state from the persisted timestamp, so restarting the API does not reset progress. Food ETA uses the optional profile deliveryPoint coordinates or a fixed city center when no coordinates are saved.
+For a quick checkout, mint a Bengaluru veg token with a ₹500 budget and peanut exclusion, add D2114 and confirm its preview. For new orders, the simulator moves to Accepted, Preparing, Out for delivery, and Delivered at 5, 60, 72, and 88 seconds after placement. The **Cancel order** button in Live Chat and Orders shows the remaining time before preparation. MCP and REST enforce the same cutoff. Earlier orders keep their original schedule. Food ETA uses the optional profile deliveryPoint coordinates or a fixed city center when no coordinates are saved.
 
 ## Checks
 

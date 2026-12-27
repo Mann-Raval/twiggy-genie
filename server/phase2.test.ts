@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm'
 import { createApp } from './app'
 import { seed } from './data'
 import { openDatabase } from './db'
-import { dishes, restaurants } from './schema'
+import { dishes, orders, restaurants } from './schema'
 
 test('Phase 2 commerce API', async t => {
   const database = openDatabase('', 'memory://')
@@ -69,7 +69,7 @@ test('Phase 2 commerce API', async t => {
     }
     try {
       assert.equal(await nextStatus(), 'PLACED')
-      millis += 12000
+      millis += 60000
       assert.equal(await nextStatus(), 'PREPARING')
       millis += 28000
       assert.equal(await nextStatus(), 'DELIVERED')
@@ -153,15 +153,37 @@ test('Phase 2 commerce API', async t => {
     const orderId = results.find(result => result.status === 201)!.data.orderId
     assert.equal((await request('/orders/' + orderId, stranger)).status, 404)
     assert.deepEqual((await request('/cart', owner)).data.lines, [])
-    for (const [elapsed, status] of [[0, 'PLACED'], [5000, 'ACCEPTED'], [12000, 'PREPARING'], [24000, 'OUT_FOR_DELIVERY'], [40000, 'DELIVERED']] as const) {
+    for (const [elapsed, status] of [[0, 'PLACED'], [5000, 'ACCEPTED'], [59999, 'ACCEPTED'], [60000, 'PREPARING'],
+      [72000, 'OUT_FOR_DELIVERY'], [88000, 'DELIVERED']] as const) {
       const current = millis
       millis += elapsed
       assert.equal((await request('/orders/' + orderId, owner)).data.status, status)
       millis = current
     }
-    assert.equal((await request('/orders/' + orderId + '/cancel', owner, {})).data.status, 'CANCELLED')
-    millis += 50000
+    const cancelPath = '/orders/' + orderId + '/cancel'
+    assert.equal((await request(cancelPath, stranger, {})).status, 404)
+    const current = millis
+    millis += 60000
+    assert.equal((await request(cancelPath, owner, {})).data.code, 'CANCELLATION_CLOSED')
+    millis = current + 55000
+    assert.equal((await request(cancelPath, owner, {})).data.status, 'CANCELLED')
+    millis += 88000
     assert.equal((await request('/orders/' + orderId, owner)).data.status, 'CANCELLED')
+  })
+
+  await t.test('orders saved before the cancellation change retain their original timeline', async () => {
+    const user = await fresh()
+    await add(user)
+    const confirmationId = (await preview(user)).data.confirmationId
+    const { data: placed } = await place(user, confirmationId)
+    const byId = eq(orders.id, placed.orderId)
+    const [saved] = await database.db.select().from(orders).where(byId)
+    const { schedule: _schedule, ...legacySnapshot } = saved.snapshot
+    await database.db.update(orders).set({ snapshot: legacySnapshot }).where(byId)
+    millis += 12000
+    assert.equal((await request('/orders/' + placed.orderId, user)).data.status, 'PREPARING')
+    millis += 28000
+    assert.equal((await request('/orders/' + placed.orderId, user)).data.status, 'DELIVERED')
   })
 
   await t.test('high-value checkout requires a second challenge and rechecks restaurant availability', async () => {

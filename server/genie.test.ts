@@ -193,7 +193,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
 
   const pendingDelivery = await message('What’s my usual?', dessertUser)
   assert(pendingDelivery.some(event => event.type === 'delta' && event.text.includes('don’t have a delivered order')))
-  advance(40000)
+  advance(88000)
   const usual = await message('What’s my usual?', dessertUser)
   assert(usual.some(event => event.type === 'delta' && event.text.includes('Gulab Jamun')))
   assert.equal(approval(usual), undefined)
@@ -210,7 +210,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   assert.equal(reorderPreview.quote?.lines[0].dishId, dessertId)
   assertNoOrder(reorder)
   assert((await turn({ type: 'approve', approvalId: reorderPreview.id }, dessertUser)).some(event => event.type === 'order'))
-  advance(40000)
+  advance(88000)
   const repeated = await message('What’s my usual?', dessertUser)
   assert(repeated.some(event => event.type === 'delta' && event.text.includes('most-ordered dish')))
   assert(repeated.some(event => event.type === 'delta' && event.text.includes('2 of your recent delivered orders')))
@@ -354,7 +354,7 @@ test('Genie treats cart review and checkout as separate decisions and applies na
   const first = approval(await message('Add large lemon rice under 350', user))
   assert(first)
   assert((await message('yes', user)).some(event => event.type === 'order'))
-  advance(40000)
+  advance(88000)
   const seeded = await fetch(host + '/cart/items', {
     method: 'POST', headers: user, body: JSON.stringify({ dishId: 'D0710' }),
   })

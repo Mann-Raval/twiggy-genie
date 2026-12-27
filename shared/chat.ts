@@ -20,6 +20,7 @@ export type ChatOrder = {
   totalPaise: number
   lines?: Quote['lines']
   placedAt?: string
+  cancellableUntil?: string
 }
 export type ChatEvent =
   | { type: 'delta'; text: string }

@@ -131,11 +131,14 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
       whileIdle(userId, 'Wait for Genie to finish before editing your cart.', update),
     reset: (userId: string) => whileIdle(userId, 'Wait for the current reply before starting a new chat.', () => save(userId, [], null)),
     async snapshot(userId: string, city: string) {
-      const current = await state(userId, city)
+      const [current, history] = await Promise.all([state(userId, city), commerce.orderHistory(userId, 0)])
+      const order = history.orders.find(order => !['DELIVERED', 'CANCELLED'].includes(order.status))
       return {
         messages: active.has(userId) ? current.messages : withInterruptionNotice(current.messages),
         approval: publicApproval(current.pending), configured: Boolean(planner),
         portionOptions: current.pending?.kind === 'variant' ? current.pending.options.map(option => option.variant) : [],
+        order: order && { orderId: order.orderId, status: order.status, totalPaise: order.totalPaise,
+          placedAt: order.placedAt, cancellableUntil: order.cancellableUntil },
       }
     },
     async turn(userId: string, token: string, url: URL, input: ChatInput, emit: (event: ChatEvent) => void, signal: AbortSignal) {
@@ -267,10 +270,10 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
                 ? `Total ${rupees(second.totalPaise)} hai. Order place karne ke liye ek baar aur “haan” boliye.`
                 : `The total is ${rupees(second.totalPaise)}. Confirm once more to place this order.`)
             } else {
-              const order = data.order as Quote & { orderId: string; status: string; history: { at: string }[] }
+              const order = data.order as Quote & { orderId: string; status: string; history: { at: string }[]; cancellableUntil: string }
               emit({ type: 'order', order: {
                 orderId: order.orderId, status: order.status, totalPaise: order.totalPaise,
-                lines: order.lines, placedAt: order.history[0]?.at,
+                lines: order.lines, placedAt: order.history[0]?.at, cancellableUntil: order.cancellableUntil,
               } })
               text(hinglish
                 ? `${rupees(order.totalPaise)} ka order place ho gaya. Yeh simulated delivery hai.`

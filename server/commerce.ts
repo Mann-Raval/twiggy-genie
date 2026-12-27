@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, ilike, inArray, isNull, lte, ne } from 'drizzle-orm'
+import { and, desc, eq, gt, ilike, inArray, isNull, lte, ne, sql } from 'drizzle-orm'
 import { isDeepStrictEqual } from 'node:util'
 import type { z } from 'zod'
 import { catalogueNameTerms, matchesCatalogueName } from '../shared/commerce'
@@ -22,7 +22,8 @@ const dietOrder = ['jain', 'veg', 'eggetarian', 'nonveg']
 const paise = (value: number) => Math.round(value * 100)
 const emptyCart = (userId: string): Cart => ({ userId, version: 0, lines: [], constraints: {} })
 const emptyQuote: Quote = { restaurantId: null, lines: [], totalPaise: 0, etaMinutes: 0 }
-const deliverySeconds = 40
+const legacySchedule = { preparation: 12, dispatch: 24, delivery: 40 }
+const newSchedule = { preparation: 60, dispatch: 72, delivery: 88 }
 
 export class CommerceError extends Error {
   constructor(public status: number, public code: string, message: string, public details?: object) {
@@ -143,16 +144,18 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
   }
 
   const presentOrder = (order: Order, now: Date) => {
-    const schedule = [
-      ['PLACED', 0], ['ACCEPTED', 5], ['PREPARING', 12], ['OUT_FOR_DELIVERY', 24], ['DELIVERED', deliverySeconds],
+    const { schedule = legacySchedule, ...quote } = order.snapshot
+    const stages = [
+      ['PLACED', 0], ['ACCEPTED', 5], ['PREPARING', schedule.preparation],
+      ['OUT_FOR_DELIVERY', schedule.dispatch], ['DELIVERED', schedule.delivery],
     ] as const
+    const at = (seconds: number) => new Date(order.placedAt.getTime() + seconds * 1000)
     const stopAt = order.cancelledAt ?? now
-    const history = schedule.map(([status, seconds]) => ({
-      status: status as string, at: new Date(order.placedAt.getTime() + seconds * 1000),
-    })).filter(event => event.at <= stopAt)
+    const history = stages.map(([status, seconds]) => ({ status: status as string, at: at(seconds) }))
+      .filter(event => event.at <= stopAt)
     if (order.cancelledAt) history.push({ status: 'CANCELLED', at: order.cancelledAt })
-    return { orderId: order.id, ...order.snapshot, status: history.at(-1)?.status ?? 'PLACED', history,
-      simulatedDeliveryAt: new Date(order.placedAt.getTime() + deliverySeconds * 1000) }
+    return { orderId: order.id, ...quote, status: history.at(-1)?.status ?? 'PLACED', history,
+      cancellableUntil: at(schedule.preparation), simulatedDeliveryAt: at(schedule.delivery) }
   }
 
   return {
@@ -188,7 +191,8 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       }
     },
     async usualDish(userId: string) {
-      const deliveredBy = new Date(clock().getTime() - deliverySeconds * 1000)
+      const deliveredBy = sql<Date>`${clock().toISOString()}::timestamptz -
+        coalesce((${orders.snapshot}->'schedule'->>'delivery')::int, ${legacySchedule.delivery}) * interval '1 second'`
       const history = await db.select({ snapshot: orders.snapshot }).from(orders)
         .where(and(eq(orders.userId, userId), isNull(orders.cancelledAt), lte(orders.placedAt, deliveredBy)))
         .orderBy(desc(orders.placedAt), desc(orders.id)).limit(30)
@@ -418,7 +422,8 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
         await tx.update(previews).set({ challenge }).where(eq(previews.id, preview.id))
         return { code: 'SECOND_CONFIRMATION_REQUIRED' as const, secondConfirmationChallenge: challenge, totalPaise: snapshot.totalPaise }
       }
-      const [order] = await tx.insert(orders).values({ userId, previewId: preview.id, address: user.address, snapshot, placedAt: now }).returning()
+      const [order] = await tx.insert(orders).values({ userId, previewId: preview.id, address: user.address,
+        snapshot: { ...snapshot, schedule: newSchedule }, placedAt: now }).returning()
       await saveCart(tx, { ...emptyCart(userId), version: cart.version + 1 })
       return presentOrder(order, now)
     }),

@@ -2,6 +2,7 @@ import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ChatOrder } from '../shared/chat'
 import { formatRupees, Receipt } from './Receipt'
+import { CancelOrder } from './CancelOrder'
 
 const deliverySteps = [
   ['PLACED', 'Placed'], ['ACCEPTED', 'Accepted'], ['PREPARING', 'Preparing'],
@@ -26,12 +27,16 @@ export function useOrderTracking(order: ChatOrder | null) {
     const source = new EventSource('/api/orders/' + orderId + '/events')
     source.addEventListener('order', (event: MessageEvent<string>) => {
       const current: Pick<ChatOrder, 'orderId' | 'status'> = JSON.parse(event.data)
-      if (current.orderId === orderId) setUpdate(current)
+      if (current.orderId === orderId) setUpdate(previous =>
+        previous?.orderId === current.orderId && previous.status === 'CANCELLED' ? previous : current)
       if (current.status === 'DELIVERED' || current.status === 'CANCELLED') source.close()
     })
     return () => source.close()
   }, [orderId, terminal])
-  return order && status ? { ...order, status } : order
+  return {
+    tracked: order && status ? { ...order, status } : order,
+    markCancelled: (orderId: string) => setUpdate({ orderId, status: 'CANCELLED' }),
+  }
 }
 
 type OrdersResponse = { orders: ChatOrder[]; nextOffset: number | null }
@@ -47,7 +52,7 @@ export function Orders({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: ()
   const [externalOrder, setExternalOrder] = useState<ChatOrder | null>(null)
   const [detailError, setDetailError] = useState('')
   const selected = orders.find(order => order.orderId === selectedId)
-  const tracked = useOrderTracking(selected ?? (externalOrder?.orderId === selectedId ? externalOrder : null))
+  const { tracked, markCancelled } = useOrderTracking(selected ?? (externalOrder?.orderId === selectedId ? externalOrder : null))
 
   async function loadOrders(offset: number, signal?: AbortSignal) {
     setLoading(true)
@@ -117,6 +122,11 @@ export function Orders({ signedIn, onSignIn }: { signedIn: boolean; onSignIn: ()
         <div className="approval delivery-status">
           <h2>Delivery status</h2>
           <p role="status">{orderStatusLabel(tracked.status)} · {formatRupees(tracked.totalPaise)}</p>
+          <CancelOrder key={tracked.orderId} order={tracked} onCancelled={orderId => {
+            markCancelled(orderId)
+            setOrders(previous => previous.map(order => order.orderId === orderId ? { ...order, status: 'CANCELLED' } : order))
+            setExternalOrder(previous => previous?.orderId === orderId ? { ...previous, status: 'CANCELLED' } : previous)
+          }} />
           {currentStep >= 0 && <ol className="delivery-steps" aria-label="Delivery progress">
             {deliverySteps.map(([step, label], index) => <li key={step} data-done={index <= currentStep}
               aria-current={index === currentStep ? 'step' : undefined}>

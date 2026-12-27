@@ -99,6 +99,7 @@ test('authenticated MCP clients can order using the published tool contract', as
   const order_id = placed.order.orderId
   assert.equal((await success(client, 'track_order', { order_id })).status, 'PLACED')
   assert.equal((await failure(other, 'track_order', { order_id })).code, 'ORDER_NOT_FOUND')
+  now += 55000
   assert.equal((await success(client, 'cancel_order', { order_id })).status, 'CANCELLED')
   assert.equal((await failure(client, 'place_order', { confirmation_id: preview.confirmation_id })).code, 'INVALID_CONFIRMATION')
 
@@ -112,4 +113,6 @@ test('authenticated MCP clients can order using the published tool contract', as
     confirmation_id: expensive.confirmation_id, second_confirmation_challenge: second.second_confirmation.challenge,
   })
   assert.equal(receipt.order.totalPaise, 217600)
+  now += 60000
+  assert.equal((await failure(other, 'cancel_order', { order_id: receipt.order.orderId })).code, 'CANCELLATION_CLOSED')
 })

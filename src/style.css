@@ -36,7 +36,10 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .live-chat-heading h1 { font-size: clamp(1.25rem, 3vw, 1.75rem); padding: 8px 0; }
 .live-chat-heading .meal-examples { margin-top: 0; }
 .cart-count { margin-left: auto; font-size: .75rem; font-weight: 700; padding: 4px 8px; border-radius: 99px; background: var(--soft, #f6e9d9); color: var(--muted); white-space: nowrap; }
-.chat-order-link { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 4px 14px; }
+.chat-order-link { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 10px; border: 1px solid var(--line); border-radius: 12px; padding: 6px 14px; }
+.chat-order-actions, .order-cancel { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.order-cancel small { color: var(--muted); }
+.delivery-status .order-cancel { margin-top: 8px; }
 .reset-chat-dialog { color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 24px; width: min(420px, calc(100vw - 28px)); }
 .reset-chat-dialog::backdrop { background: #17121999; }
 .reset-chat-dialog p { margin-block: 10px 18px; }

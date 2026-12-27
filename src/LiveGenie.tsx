@@ -10,6 +10,7 @@ import { useDictation } from './useDictation'
 import { useReadAloud } from './useReadAloud'
 import { AssistantConnection } from './AssistantConnection'
 import { GroupInvite } from './GroupOrder'
+import { CancelOrder } from './CancelOrder'
 
 type ToolTrace = Extract<ChatEvent, { type: 'trace' }>
 
@@ -72,7 +73,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
   const following = useRef(true)
   const currentRequest = useRef<AbortController | null>(null)
   const active = useRef(false)
-  const tracked = useOrderTracking(order)
+  const { tracked, markCancelled } = useOrderTracking(order)
   const dictation = useDictation()
   const readAloud = useReadAloud()
   const recording = dictation.phase !== 'idle'
@@ -105,6 +106,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       if (!mounted) return
       setMessages(snapshot.messages)
       setApproval(snapshot.approval)
+      setOrder(snapshot.order ?? null)
       setPortionOptions(snapshot.portionOptions ?? [])
       setConfigured(snapshot.configured)
     }).catch(() => { if (mounted) setError('Could not load live chat.') })
@@ -154,7 +156,7 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
       setMessages([])
       setApproval(null)
       setPortionOptions([])
-      setOrder(null)
+      if (tracked && ['DELIVERED', 'CANCELLED'].includes(tracked.status)) setOrder(null)
       setTrace([])
       setDraft('')
       setStreaming('')
@@ -342,7 +344,10 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         </section>}
         {tracked && <div className="chat-order-link">
           <span role="status">{orderStatusLabel(tracked.status)} · {money(tracked.totalPaise)}</span>
-          <a className="workspace-action" href={orderLink(tracked.orderId)}>{['DELIVERED', 'CANCELLED'].includes(tracked.status) ? 'View order' : 'Track order'}</a>
+          <div className="chat-order-actions">
+            <CancelOrder key={tracked.orderId} order={tracked} onCancelled={markCancelled} />
+            <a className="workspace-action" href={orderLink(tracked.orderId)}>{['DELIVERED', 'CANCELLED'].includes(tracked.status) ? 'View order' : 'Track order'}</a>
+          </div>
         </div>}
         {error && <p className="notice" role="alert">{error}</p>}
       </div>

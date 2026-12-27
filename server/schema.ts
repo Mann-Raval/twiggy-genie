@@ -98,7 +98,7 @@ export const orders = pgTable('orders', {
   userId: uuid('user_id').notNull().references(() => users.id),
   previewId: uuid('preview_id').notNull().references(() => previews.id),
   address: text(),
-  snapshot: jsonb().$type<Quote>().notNull(),
+  snapshot: jsonb().$type<Quote & { schedule?: { preparation: number; dispatch: number; delivery: number } }>().notNull(),
   placedAt: timestamp('placed_at', { withTimezone: true }).notNull(),
   cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
 }, table => [index('orders_user_idx').on(table.userId), unique('orders_preview_unique').on(table.previewId)])

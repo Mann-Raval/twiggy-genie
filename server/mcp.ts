@@ -57,7 +57,7 @@ const cart = z.object({
 const lifecycle = z.enum(['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED', 'CANCELLED'])
 const order = quote.extend({
   orderId: uuid, status: lifecycle, history: z.array(z.object({ status: lifecycle, at: z.string().datetime() })),
-  simulatedDeliveryAt: z.string().datetime(),
+  simulatedDeliveryAt: z.string().datetime(), cancellableUntil: z.string().datetime(),
 })
 
 function result<T extends z.ZodObject>(schema: T, payload: unknown): CallToolResult {

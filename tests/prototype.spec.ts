@@ -262,12 +262,19 @@ test('the original spicy request fills the real cart and waits for checkout', as
   }
   await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
   await page.getByRole('button', { name: /Yes, place order/ }).click()
+  await expect(page.getByRole('button', { name: 'Cancel order', exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Track order' }).click()
   await expect(page.getByRole('heading', { name: 'Your orders' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Delivery progress' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Your receipt' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Cancel order', exact: true })).toBeVisible()
+  if (project.name === 'desktop') await page.getByRole('button', { name: 'Cancel order', exact: true }).click()
   await page.getByRole('link', { name: 'Live chat', exact: true }).click()
   await expect(page.getByText(/Order placed for/)).toBeVisible()
+  if (project.name === 'phone') {
+    await page.getByRole('button', { name: 'Cancel order', exact: true }).click()
+    await expect(page.getByRole('status').filter({ hasText: /Cancelled.*₹272/ })).toBeVisible()
+  }
   await expect(page.getByRole('list', { name: 'Delivery progress' })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Your receipt' })).toHaveCount(0)
   await page.getByRole('button', { name: 'New chat', exact: true }).click()
@@ -279,6 +286,7 @@ test('the original spicy request fills the real cart and waits for checkout', as
   await expect(page.getByText(/Order placed for/)).toHaveCount(0)
   await page.getByRole('link', { name: 'Orders', exact: true }).click()
   await expect(page.getByRole('navigation', { name: 'Order history' })).toContainText('Mysore Masala Dosa')
+  await expect(page.getByRole('navigation', { name: 'Order history' })).toContainText('Cancelled')
 })
 
 test('live cart removes one dish and clears saved items after a new chat', async ({ page }, { project }) => {
