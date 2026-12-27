@@ -59,6 +59,13 @@ test('Phase 1 catalogue, fresh bearer identities and browser profile isolation',
     assert.equal((await request('/api/profile', { headers: { Authorization: 'Bearer ' + 'A'.repeat(43) } })).status, 401)
   })
   await t.test('signup, session login, owner-only edits and logout', async () => {
+    const shortSignup = { ...profile, email: 'minimum@example.test', address: 'Test address' }
+    const rejected = await mutate('/api/auth/signup', { ...shortSignup, password: '7short!' })
+    assert.equal(rejected.status, 400)
+    assert.match((await rejected.json()).error, /at least 8 characters/)
+    const minimumPassword = '8digits!'
+    assert.equal((await mutate('/api/auth/signup', { ...shortSignup, password: minimumPassword })).status, 201)
+    assert.equal((await mutate('/api/auth/login', { email: shortSignup.email, password: minimumPassword })).status, 200)
     const password = 'development test password'
     const signup = async (email: string, address: string) => {
       const res = await mutate('/api/auth/signup', { ...profile, email, address, password })

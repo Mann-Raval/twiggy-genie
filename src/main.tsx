@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { ArrowUp, Clock, MapPin, ChevronDown, Eye, EyeOff, Leaf, Moon, ReceiptText, Sun, UserRound, X } from 'lucide-react'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/fraunces'
-import { allergens, cities, diets } from '../shared/profile'
+import { allergens, cities, diets, passwordMaxLength, signupPasswordMinLength } from '../shared/profile'
 import { LiveGenie } from './LiveGenie'
 import { Orders } from './Orders'
 import { Explore } from './Explore'
@@ -219,12 +219,13 @@ function Account({ profile, onProfile, onClose }: { profile: Profile | null; onP
         <label>Email <input type="email" name="email" autoComplete="email" placeholder="you@example.com" required /></label>
         <div><label htmlFor="account-password">Password</label>
           <div className="password-field">
-            <input id="account-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete={signup ? 'new-password' : 'current-password'} minLength={12} maxLength={128} required />
+            <input id="account-password" type={showPassword ? 'text' : 'password'} name="password" autoComplete={signup ? 'new-password' : 'current-password'}
+              minLength={signup ? signupPasswordMinLength : undefined} maxLength={passwordMaxLength} required />
             <button type="button" aria-label={showPassword ? 'Hide password' : 'Show password'} onClick={() => setShowPassword(!showPassword)}>
               {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
             </button>
           </div>
-          {signup && <p className="account-hint">Use at least 12 characters.</p>}
+          {signup && <p className="account-hint">Use at least {signupPasswordMinLength} characters.</p>}
         </div>
       </>}
       {(profile || signup) && <>

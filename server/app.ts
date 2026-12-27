@@ -5,7 +5,7 @@ import { hash, verify } from '@node-rs/argon2'
 import { createHash, randomBytes } from 'node:crypto'
 import { and, desc, eq, gt, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { addressCityMismatch, addressProfileSchema, profileSchema } from '../shared/profile'
+import { addressCityMismatch, addressProfileSchema, passwordMaxLength, profileSchema, signupPasswordMinLength } from '../shared/profile'
 import type { Database } from './db'
 import { conversations, credentials, orders, users } from './schema'
 import { CommerceError, createCommerce } from './commerce'
@@ -17,8 +17,9 @@ import { configuredPlanner } from './chat-model'
 
 const loginSchema = z.object({
   email: z.string().email().max(254).transform(email => email.toLowerCase()),
-  password: z.string().min(12).max(128),
+  password: z.string().min(1).max(passwordMaxLength),
 })
+const signupSchema = loginSchema.extend({ password: loginSchema.shape.password.min(signupPasswordMinLength) }).merge(addressProfileSchema)
 const digestToken = (token: string) => createHash('sha256').update(token).digest('hex')
 const serializeProfile = ({ address, city, diet, allergens, budgetPaise, deliveryPoint }: typeof users.$inferSelect) =>
   ({ address, city, diet, allergens, budget: budgetPaise / 100, ...(deliveryPoint ? { deliveryPoint } : {}) })
@@ -71,8 +72,10 @@ export function createApp(db: Database, production = false, trustProxy = false, 
     res.json({ status: 'ok' })
   })
   app.post('/api/auth/signup', authLimit, async (req, res) => {
-    const input = loginSchema.merge(addressProfileSchema).safeParse(req.body)
-    if (!input.success) return res.status(400).json({ error: 'Enter a valid email, password (12+ characters) and delivery profile.' })
+    const input = signupSchema.safeParse(req.body)
+    if (!input.success) return res.status(400).json({
+      error: `Enter a valid email, a password with at least ${signupPasswordMinLength} characters, and a delivery profile.`,
+    })
     const mismatch = addressCityMismatch(input.data.address, input.data.city)
     if (mismatch) return res.status(400).json({ error: mismatch })
     const { password, budget, ...fields } = input.data

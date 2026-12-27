@@ -1,5 +1,8 @@
 import { z } from 'zod'
 
+export const signupPasswordMinLength = 8
+export const passwordMaxLength = 128
+
 export const cities = ['Bengaluru', 'Mumbai', 'Delhi', 'Hyderabad', 'Chennai', 'Pune'] as const
 export const diets = ['veg', 'jain', 'eggetarian', 'nonveg'] as const
 const addressCitySuffix = new RegExp(`\\b(${cities.join('|')}|Bangalore)(?:[ ,]+\\d{6})?(?:[ ,]+India)?[ ,]*$`, 'i')

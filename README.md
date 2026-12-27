@@ -86,7 +86,7 @@ In Live Chat, select **Suggest a meal for now**, then send the draft. Genie uses
 
 ## Judge walkthrough
 
-In an incognito window, open **Live chat**, choose **Create an account**, and use a new test email, a password of at least 12 characters, and a sample delivery address. Select Bengaluru, vegetarian, peanut exclusion and a ₹600 default budget. Each reviewer can create a separate browser login. For automated tests and MCP Inspector, use the [fresh evaluation token endpoint](#evaluation-identity).
+In an incognito window, open **Live chat**, choose **Create an account**, and use a new test email, a password of at least 8 characters, and a sample delivery address. Select Bengaluru, vegetarian, peanut exclusion and a ₹600 default budget. Each reviewer can create a separate browser login. For automated tests and MCP Inspector, use the [fresh evaluation token endpoint](#evaluation-identity).
 
 1. In **Live chat**, send “Order something spicy under ₹300 in 30 minutes. Vegetarian, no peanuts.” Open **Tool activity** and show the ₹272 cart preview. The restaurant’s menu lists no peanut for the selected dish. Cross-contact is unknown.
 2. Say “Make it two.” Approve the ₹544 budget change. Show the new preview with two portions. Approve that preview separately to place the simulated order.

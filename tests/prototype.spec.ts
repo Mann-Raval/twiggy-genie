@@ -44,8 +44,11 @@ test('account profile persists across reload', async ({ page }, { project }) => 
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Create an account' }).click()
-  await page.getByLabel('Email').fill(project.name + '@example.test')
-  await page.getByLabel('Password', { exact: true }).fill('Browser test password')
+  const email = project.name + '@example.test'
+  const password = '8digits!'
+  await page.getByLabel('Email').fill(email)
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('minlength', '8')
+  await page.getByLabel('Password', { exact: true }).fill(password)
   await page.getByLabel('Delivery address').fill('Test address')
   await page.getByLabel('City', { exact: true }).selectOption('Pune')
   await page.getByRole('button', { name: 'Create account' }).click()
@@ -67,6 +70,12 @@ test('account profile persists across reload', async ({ page }, { project }) => 
   await expect(page.getByLabel('Delivery address')).toHaveValue('Test address')
   await page.getByRole('button', { name: 'Sign out' }).click()
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  const signIn = page.getByRole('dialog', { name: 'Sign in', exact: true })
+  await signIn.getByLabel('Email').fill(email)
+  await signIn.getByLabel('Password', { exact: true }).fill(password)
+  await signIn.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Pune' })).toBeVisible()
 })
 
 test('live chat renders streamed cart and sends the current approval ID', async ({ page }) => {
