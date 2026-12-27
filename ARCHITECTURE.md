@@ -4,7 +4,7 @@ Twiggy Genie runs a shared commerce service behind REST and MCP, with a web agen
 
 ## One deployment, three interfaces
 
-Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle migrations, Zod, the official MCP TypeScript SDK and the AI SDK with a configurable tool-calling model. Serve the web build and long-lived streams from one Node service on Render with managed Postgres. Pin dependencies at setup. Keep provider credentials server-side.
+Use a TypeScript workspace with React + Vite, Express, PostgreSQL with Drizzle migrations, Zod, the official MCP TypeScript SDK and the AI SDK with a configurable tool-calling model. Serve the web build and long-lived streams from one Node service on Render backed by Neon PostgreSQL. Pin dependencies at setup. Keep provider credentials server-side.
 
 Local setup and repeatable tests use PGlite. The runtime selects the node-postgres adapter when DATABASE_URL is present and requires it for production. The demo orders exist in browser state. Live chat, profiles, carts and simulated orders use the database.
 

@@ -32,10 +32,10 @@ Local data is stored in `.local/postgres` using PGlite. Stop the dev server befo
 
 ## Deploy to Render
 
-The [Render Blueprint](render.yaml) defines one web service and one managed PostgreSQL database in Singapore. The service builds the website, verifies and downloads the official dataset, and runs migrations before listening. It seeds an empty catalogue and preserves an existing one. The web app and MCP share the same HTTPS domain. Render supplies the private database connection string.
+The [Render Blueprint](render.yaml) defines one web service in Singapore. It connects to Neon PostgreSQL using the service’s `DATABASE_URL` secret. The service builds the website, verifies and downloads the official dataset, and runs migrations before listening. It seeds an empty catalogue and preserves an existing one. The web app and MCP share the same HTTPS domain.
 
 1. Open the [Render Blueprint setup](https://dashboard.render.com/blueprints) and select the `Mann-Raval/twiggy-genie` repository and `phase-2-commerce` branch.
-2. When prompted for `GENIE_MODEL_API_KEY`, enter your Gemini key from Google AI Studio as a Render secret. The Blueprint selects `gemini-3.1-flash-lite`.
+2. Provide the Neon PostgreSQL connection string as `DATABASE_URL` and your Gemini key as `GENIE_MODEL_API_KEY`. For an existing service, set these in its Render Environment settings. The Blueprint selects `gemini-3.1-flash-lite`.
 3. Apply the Blueprint and wait for the health check to pass. Open the HTTPS service URL and sign up to try **Live chat**. The same URL with `/mcp` appended is the endpoint to give the judges.
 
 Verify the hosted build from your project checkout.
@@ -48,7 +48,7 @@ The command checks the website and its built JavaScript, database health, bearer
 
 The December 24 submission rehearsal checked the hosted code at `06fd91a`. The SDK smoke test verified website and database health, authenticated tool discovery, simulated checkout, tracking and rejection of preview reuse. MCP Inspector 2.13.0 independently listed all eight hosted tools. The hosted Live Chat rehearsal verified the budget change, separate checkout approval and delivered order in Orders. Model-powered requests were exercised in the benchmark below.
 
-The Blueprint uses free instances for the hackathon. Render can take about a minute to wake an idle free web service, and its free PostgreSQL database expires after 30 days. Confirm the database remains active through judging. [Render free plan limitations](https://render.com/docs/free)
+The Blueprint uses a free Render web instance for the hackathon. Render can take about a minute to wake an idle service. Check the Neon project separately for database usage and availability through judging. [Render free plan limitations](https://render.com/docs/free)
 
 ## Live Genie chat
 
