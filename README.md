@@ -321,4 +321,19 @@ The earlier run of case 2, “get me a light jain lunch,” suggested khichdi an
 
 A separate hosted check swapped two portions of Chilli Paneer for two portions of Veg Manchurian from the same restaurant. The spice level dropped from 3/5 to 2/5. Genie rejected the old approval and placed the ₹462 simulated order after the user approved the new preview.
 
+#### December 27 final audit baseline
+
+All 40 official intents completed on Render at `8a39ecd`. This baseline used the command from the December 26 audit with a fresh output directory and the same pricing assumptions.
+
+| Metric | Hosted result |
+|---|---:|
+| Task success | 33/40 (82.5%) |
+| Completed / interrupted | 40 / 0 |
+| Cases with observed constraint violations | 0 |
+| Mean Genie tool calls | 5.35 |
+| Mean / p95 elapsed time | 1.61 s / 4.14 s |
+| Estimated model cost at the supplied rates | $0.002057 total |
+
+Case 4 exposed a variable response to “something nice.” Gemini showed a menu list but skipped the clarifying question. Genie now asks whether the user wants a snack, meal, or dessert for that type of vague request. The regression test checks that the reply asks one question and leaves the cart alone. The same six catalogue-dependent failures from December 26 stayed in the denominator.
+
 [Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Evaluation plan](EVALS.md)

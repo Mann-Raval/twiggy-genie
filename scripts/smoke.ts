@@ -61,7 +61,7 @@ try {
     assert(snapshot.configured, 'Live Genie model is not configured.')
     const turn = await request('/api/chat', {
       method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'message', text: 'something nice' }),
+      body: JSON.stringify({ type: 'message', text: 'What details should I give you to help choose a meal?' }),
     })
     const events = (await turn.text()).trim().split('\n').map(line => JSON.parse(line) as ChatEvent)
     assert(events.some(event => event.type === 'complete') && events.some(event => event.type === 'usage'))

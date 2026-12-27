@@ -70,6 +70,7 @@ const affirm = /^(yes|yes please|yes,? place (the )?order|confirm|haan|hã)[.!]
 const approveReplacement = /^(?:(?:yes[, ]+)?(?:switch restaurants|replace (?:my|the) cart)|(?:ha(?:a)?n[, ]+)?(?:replace(?: aur switch)? kar do|(?:to )?restaurant badal do(?: aur mujhe jo chahie maine jo bola use order karo)?)|ha(?:a)?n[, ]+kisi aur restaurant se kar do order(?: to)?)[.!]?$/i
 const approveSwitch = /^(?:yes(?: please)?|confirm|ha(?:a)?n)[.!]?$/i
 const usualRequest = /^(?:(?:(?:please )?(order|reorder|get me)|what(?: is|'s|’s)) )?my (?:usual|ususal|usaul)[.!?]?$/i
+const vagueMealRequest = /^(?:(?:please )?(?:find|get|show) me |i (?:want|would like) )?something (?:nice|good|tasty|delicious)[.!?]?$/i
 const interruptedReply = 'Genie’s previous reply was interrupted. Check your cart before sending the request again.'
 function withInterruptionNotice(messages: ChatMessage[]): ChatMessage[] {
   return messages.at(-1)?.role === 'user' ? [...messages, { role: 'assistant', text: interruptedReply }] : messages
@@ -302,6 +303,8 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           }
         } else if (input.type === 'message' && /^(no|no thanks|never mind|not now)[.!]?$/i.test(intent) && (previous || choice || review)) {
           text('Okay. Your cart is unchanged.')
+        } else if (input.type === 'message' && vagueMealRequest.test(intent.replace(/\s+/g, ' '))) {
+          text('Would you prefer a light snack, a full meal, or dessert?')
         } else {
           const cart = await readCart()
           const message = intent

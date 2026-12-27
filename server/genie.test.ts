@@ -45,6 +45,19 @@ async function startGenie(t: TestContext, fakePlanner: GeniePlanner) {
   return { database, host, identity, headers, turn, message, approval, assertNoOrder, advance: (ms: number) => { now += ms } }
 }
 
+test('Genie asks one question before touching the cart on a vague meal request', async t => {
+  const { message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('A vague meal request should get a direct clarification')
+  })
+  const response = await message('Find me something tasty.')
+  const reply = response.flatMap(event => event.type === 'delta' ? [event.text] : []).join('')
+  assert.equal((reply.match(/\?/g) ?? []).length, 1)
+  const carts = response.filter(event => event.type === 'cart')
+  assert(carts.length > 0 && carts.every(event => !event.cart.lines.length))
+  assert.equal(approval(response), undefined)
+  assertNoOrder(response)
+})
+
 test('Genie streams real MCP tool events and keeps checkout outside the model', async t => {
   const { database, host, identity, headers, turn, message, approval, assertNoOrder, advance } = await startGenie(t, async ({ messages, tools, execute, text }) => {
     assert(!tools.some(tool => tool.name === 'place_order'))
