@@ -26,7 +26,7 @@ Use Node.js 24 and npm in the project root. On PowerShell, use `npm.cmd` if exec
 3. Run `npm run dev` and open [localhost:5173](http://localhost:5173). The web app proxies API calls to port 3000.
 4. Create an account from the homepage to test Live Chat. For an account-free sample, open **Guided tour**, select the example request, then try “Make it two” and approve the budget edit. Confirm the sample order to see its receipt.
 
-For group ordering, add a dish, select **Invite friends** in the cart, and open the private invitation in a separate browser session. Guests can add eligible dishes while the link is active. They see the menu and an addition receipt. The host sees the updated cart and creates a fresh preview before checkout. Clearing the cart, switching restaurants, or placing the order closes the current invitation.
+For group ordering, select **Invite friends** in the cart. If the cart is empty, choose a restaurant before creating the link. Open the link in a separate browser session. Guests can add several dishes or repeat a dish using the same link. The guest menu shows the shared total and marks additions that would exceed the remaining budget. The host sees the updated cart and creates a fresh preview before checkout. Clearing the cart, switching restaurants, or placing the order closes the current invitation.
 
 Local data is stored in `.local/postgres` using PGlite. Stop the dev server before running a seed or migration against that directory. To use PostgreSQL, copy `.env.example` to `.env` and set `DATABASE_URL`. Production requires that URL and HTTPS for session cookies. The API serves the built frontend from `dist/` after `npm run build`.
 

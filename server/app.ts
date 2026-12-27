@@ -196,8 +196,9 @@ export function createApp(db: Database, production = false, trustProxy = false, 
   app.post('/api/group/invite', groupLimit, async (req, res) => {
     const session = await authenticate(req, 'session')
     if (!session) return res.status(401).json({ error: 'Sign in to invite friends.' })
+    const { restaurantId } = z.strictObject({ restaurantId: z.string().regex(/^R\d{3}$/).optional() }).parse(req.body ?? {})
     const token = randomBytes(32).toString('base64url')
-    const info = await commerce.openGroup(session.user.id, digestToken(token))
+    const info = await commerce.openGroup(session.user.id, digestToken(token), restaurantId)
     return res.status(201).json({ ...info, token })
   })
   app.delete('/api/group/invite', groupLimit, async (req, res) => {

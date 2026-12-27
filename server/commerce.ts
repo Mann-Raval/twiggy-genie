@@ -98,6 +98,13 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
     return invite
   }
 
+  async function sharedRestaurant(tx: Transaction, user: User, restaurantId: string) {
+    const [venue] = await tx.select().from(restaurants).where(and(eq(restaurants.id, restaurantId),
+      eq(restaurants.city, user.city), eq(restaurants.isOpen, true)))
+    if (!venue) throw new CommerceError(409, 'INVITE_UNAVAILABLE', 'Choose an open restaurant in the delivery city.')
+    return venue
+  }
+
   async function saveCart(tx: Transaction, cart: Cart, restaurantId?: string | null) {
     await tx.insert(carts).values(cart).onConflictDoUpdate({ target: carts.userId, set: cart })
     await tx.update(previews).set({ active: false }).where(and(eq(previews.userId, cart.userId), eq(previews.active, true)))
@@ -274,15 +281,18 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       return invite.userId
     },
     groupStatus: (userId: string) => owned(userId, async (tx, user) => {
-      const [invite] = await tx.select({ expiresAt: groupInvites.expiresAt }).from(groupInvites)
+      const [invite] = await tx.select({ expiresAt: groupInvites.expiresAt, restaurantId: groupInvites.restaurantId }).from(groupInvites)
         .where(and(eq(groupInvites.userId, userId), eq(groupInvites.profileRevision, user.profileRevision), gt(groupInvites.expiresAt, clock())))
-      return { expiresAt: invite?.expiresAt ?? null }
+      return invite ?? { expiresAt: null }
     }),
-    openGroup: (userId: string, digest: string) => owned(userId, async (tx, user) => {
+    openGroup: (userId: string, digest: string, selectedId?: string) => owned(userId, async (tx, user) => {
       const cart = await loadCart(tx, userId)
       const current = await quote(tx, user, cart)
-      if (!current.restaurantId) throw new CommerceError(409, 'EMPTY_CART', 'Add a dish to your cart before inviting friends.')
-      const values = { digest, restaurantId: current.restaurantId, profileRevision: user.profileRevision,
+      const restaurantId = current.restaurantId ?? selectedId
+      if (!restaurantId) throw new CommerceError(409, 'RESTAURANT_REQUIRED', 'Choose a restaurant for your group.')
+      if (selectedId && selectedId !== restaurantId) throw new CommerceError(409, 'RESTAURANT_MISMATCH', 'Invite friends to the restaurant already in your cart.')
+      await sharedRestaurant(tx, user, restaurantId)
+      const values = { digest, restaurantId, profileRevision: user.profileRevision,
         expiresAt: new Date(clock().getTime() + 60 * 60 * 1000) }
       await tx.insert(groupInvites).values({ ...values, userId }).onConflictDoUpdate({ target: groupInvites.userId, set: values })
       return { expiresAt: values.expiresAt }
@@ -294,15 +304,17 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
       const invite = await activeGroup(tx, user, digest)
       const cart = await loadCart(tx, userId)
       const current = await quote(tx, user, cart)
-      const [venue] = await tx.select().from(restaurants).where(eq(restaurants.id, invite.restaurantId))
-      if (!venue?.isOpen || current.restaurantId !== invite.restaurantId) throw new CommerceError(409, 'INVITE_UNAVAILABLE', 'This shared menu is unavailable.')
+      const venue = await sharedRestaurant(tx, user, invite.restaurantId)
+      if (current.restaurantId && current.restaurantId !== venue.id) throw new CommerceError(409, 'INVITE_UNAVAILABLE', 'The host’s cart uses a different restaurant.')
       const menu = await tx.select().from(dishes).where(eq(dishes.restaurantId, invite.restaurantId)).orderBy(dishes.name, dishes.pricePaise)
-      return { restaurant: { name: venue.name, cuisine: venue.cuisine }, dishes: menu.flatMap(dish => {
-        const eta = etaMinutes(venue, dish, user)
-        return isEligible(dish, user, cart.constraints) && eta <= (cart.constraints.maxEta ?? Infinity) &&
-          !budgetExceeded(current.totalPaise + dish.pricePaise, user, cart.constraints)
-          ? [{ id: dish.id, name: dish.name, pricePaise: dish.pricePaise, allergens: dish.allergens }] : []
-      }) }
+      const quantities = new Map(cart.lines.map(line => [line.dishId, line.quantity]))
+      return { restaurant: { name: venue.name, cuisine: venue.cuisine }, totalPaise: current.totalPaise,
+        dishes: menu.filter(dish => isEligible(dish, user, cart.constraints) && etaMinutes(venue, dish, user) <= (cart.constraints.maxEta ?? Infinity))
+          .map(dish => {
+            const inCart = quantities.get(dish.id) ?? 0
+            const blockedBy = inCart >= 99 ? 'quantity' : budgetExceeded(current.totalPaise + dish.pricePaise, user, cart.constraints) ? 'budget' : null
+            return { id: dish.id, name: dish.name, pricePaise: dish.pricePaise, allergens: dish.allergens, inCart, blockedBy }
+          }) }
     }),
     async editCart(userId: string, input: z.infer<typeof editSchema>, inviteDigest?: string) {
       const result = await owned(userId, async (tx, user) => {
@@ -370,7 +382,7 @@ export function createCommerce(db: Database, clock: () => Date = () => new Date(
             proposedTotalPaise: priced.totalPaise, budgetChallenge: approval.id, expiresAt: approval.expiresAt.toISOString(),
           })
         }
-        await saveCart(tx, updated, input.operation === 'replace_cart' ? priced?.restaurantId : undefined)
+        await saveCart(tx, updated, priced?.restaurantId)
         if (input.operation === 'remove' || inviteDigest) await tx.update(conversations).set({ pending: null }).where(eq(conversations.userId, userId))
         const receipt = { lines: updated.lines, version: updated.version, constraints: updated.constraints, quote: priced }
         if (requestId) await tx.insert(editReceipts).values({ userId, requestId, input, result: receipt })

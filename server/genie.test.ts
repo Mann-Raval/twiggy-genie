@@ -942,14 +942,13 @@ test('shared guests may add eligible dishes while the host alone previews and pl
   })
   const signup = await fetch(host + '/auth/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
     email: 'shared-host@example.test', password: 'Shared cart test password', address: 'Test address', city: 'Hyderabad',
-    diet: 'jain', allergens: ['tree_nut'], budget: 650,
+    diet: 'jain', allergens: ['tree_nut'], budget: 950,
   }) })
   assert.equal(signup.status, 201)
   const headers = { Cookie: signup.headers.get('set-cookie')!.split(';')[0], 'Content-Type': 'application/json' }
-  const selected = await turn({ type: 'selection', dishId: 'D1731', restaurantId: 'R070' }, headers)
-  const firstPreview = approval(selected)
-  assert.equal(firstPreview?.totalPaise, 27000)
-  const invitation = await fetch(host + '/group/invite', { method: 'POST', headers })
+  const invite = (restaurantId: string) => fetch(host + '/group/invite', { method: 'POST', headers, body: JSON.stringify({ restaurantId }) })
+  assert.equal((await invite('R085')).status, 409)
+  const invitation = await invite('R070')
   assert.equal(invitation.status, 201)
   const { token } = await invitation.json()
   const guest = { Authorization: `Group ${token}`, 'Content-Type': 'application/json' }
@@ -957,7 +956,8 @@ test('shared guests may add eligible dishes while the host alone previews and pl
   assert.equal(menu.restaurant.name, 'Biryani Hub 70')
   assert(menu.dishes.some((dish: { id: string }) => dish.id === 'D1744'))
   assert(!menu.dishes.some((dish: { id: string }) => dish.id === 'D1742'))
-  assert.deepEqual(Object.keys(menu).sort(), ['dishes', 'restaurant'])
+  assert.equal(menu.totalPaise, 0)
+  assert.deepEqual(Object.keys(menu).sort(), ['dishes', 'restaurant', 'totalPaise'])
   assert.equal((await fetch(host + '/cart', { headers: guest })).status, 401)
   assert.equal((await fetch(host + '/orders/preview', { method: 'POST', headers: guest })).status, 401)
   const add = (dishId: string, requestId = randomUUID()) => fetch(host + '/group/items', {
@@ -965,16 +965,24 @@ test('shared guests may add eligible dishes while the host alone previews and pl
   })
   assert.equal((await add('D1134')).status, 409)
   assert.equal((await add('D1742')).status, 409)
+  assert.equal((await add('D1731')).status, 204)
+  const firstPreview = approval(await message('Review my cart', headers))
+  assert.equal(firstPreview?.totalPaise, 27000)
   const requestId = randomUUID()
   assert.equal((await add('D1744', requestId)).status, 204)
   assert.equal((await add('D1744', requestId)).status, 204)
+  assert.equal((await add('D1744')).status, 204)
+  const updatedMenu = await (await fetch(host + '/group/menu', { headers: guest })).json()
+  assert.equal(updatedMenu.totalPaise, 94600)
+  assert(updatedMenu.dishes.some((dish: { id: string; inCart: number; blockedBy: string }) =>
+    dish.id === 'D1744' && dish.inCart === 2 && dish.blockedBy === 'budget'))
   const overBudget = await add('D1744')
   assert.equal(overBudget.status, 409)
   assert.equal((await overBudget.json()).profileBudgetPaise, undefined)
   assert((await turn({ type: 'approve', approvalId: firstPreview.id }, headers)).some(event => event.type === 'error'))
   const fresh = approval(await message('Review my cart', headers))
-  assert.equal(fresh?.totalPaise, 60800)
-  assert.deepEqual(fresh.quote?.lines.map(line => [line.dishId, line.quantity]), [['D1731', 1], ['D1744', 1]])
+  assert.equal(fresh?.totalPaise, 94600)
+  assert.deepEqual(fresh.quote?.lines.map(line => [line.dishId, line.quantity]), [['D1731', 1], ['D1744', 2]])
   assert((await message('yes', headers)).some(event => event.type === 'order'))
   assert.equal((await fetch(host + '/group/menu', { headers: guest })).status, 404)
   assert.equal((await add('D1744')).status, 404)

@@ -70,7 +70,8 @@
 .assistant-dialog p { margin: 10px 0; color: var(--muted); }
 .assistant-dialog label { font-weight: 700; font-size: .9rem; display: block; margin-block: 12px 5px; }
 .assistant-copy-row, .assistant-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.assistant-dialog :is(input, textarea) { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
+.assistant-dialog :is(input, textarea, select) { background: var(--field); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; min-width: 0; }
+.assistant-dialog select { width: 100%; min-height: 44px; }
 .assistant-copy-row input { flex: 1 1 220px; }
 .assistant-actions .primary { display: inline-flex; align-items: center; gap: 7px; }
 .assistant-dialog textarea { width: 100%; margin-top: 12px; font-family: monospace; resize: vertical; }
@@ -103,6 +104,7 @@
 .explore-menu { max-height: min(85dvh, 860px); }
 .group-page { width: min(100%, 780px); margin-inline: auto; padding: 20px; }
 .group-menu { margin-top: 18px; }
+.group-menu .receipt-total { margin-bottom: 12px; }
 @media (max-width: 870px) {
   .explore-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .explore-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

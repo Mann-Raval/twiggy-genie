@@ -275,17 +275,17 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
     {cart?.blocker && <p className="notice">{cart.blocker.message}</p>}
     {!!cart?.quote?.etaMinutes && <p className="muted"><Clock size={14} /> About {cart.quote.etaMinutes} min</p>}
     <div className="receipt-total"><span>Total</span><strong>{money(cart?.quote?.totalPaise ?? 0)}</strong></div>
-    {cart && cartCount > 0 && <div className="cart-slip-actions">
-      {!approval && <button className="workspace-action" type="button" disabled={busy || configured === null || Boolean(cart.blocker)} onClick={() => {
+    {cart && <div className="cart-slip-actions">
+      {cartCount > 0 && !approval && <button className="workspace-action" type="button" disabled={busy || configured === null || Boolean(cart.blocker)} onClick={() => {
         setSheetOpen(false)
         void submit({ type: 'message', text: 'Review my cart' })
       }}>Review cart</button>}
-      <GroupInvite disabled={busy || Boolean(cart.blocker)} />
-      <button className="workspace-action action-danger cart-clear" type="button" disabled={busy} onClick={() => {
+      <GroupInvite cartEmpty={cartCount === 0} disabled={busy || Boolean(cart.blocker)} />
+      {cartCount > 0 && <button className="workspace-action action-danger cart-clear" type="button" disabled={busy} onClick={() => {
         setCartError('')
         clearVersion.current = cart.version
         clearDialog.current?.showModal()
-      }}><Trash2 size={16} aria-hidden="true" /> Clear cart</button>
+      }}><Trash2 size={16} aria-hidden="true" /> Clear cart</button>}
     </div>}
     {cartError && <p className="notice" role="alert">{cartError}</p>}
   </>
