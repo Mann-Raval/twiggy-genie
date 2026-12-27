@@ -5,6 +5,32 @@ async function clickBackdrop(page: Page, phone: boolean) {
   else await page.mouse.click(4, 4)
 }
 
+test('the guided tour controls stay clear of the order slip on narrow phones', async ({ page }, { project }) => {
+  test.skip(project.name !== 'phone', 'Narrow touch layout')
+  for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 640 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/tour')
+    const guideLink = page.getByRole('link', { name: 'How ordering works' })
+    const slipButton = page.getByRole('button', { name: /View order slip/ })
+    await guideLink.evaluate(link => link.scrollIntoView({ block: 'end' }))
+    await expect(guideLink).toBeInViewport({ ratio: 0.99 })
+    const guideBounds = await guideLink.boundingBox()
+    const slipBounds = await slipButton.boundingBox()
+    expect(slipBounds!.y).toBeGreaterThan(guideBounds!.y + guideBounds!.height)
+    await guideLink.tap()
+    await expect(page.getByRole('heading', { name: 'From craving to checkout' })).toBeInViewport()
+    for (const dish of ['Dal Makhani', 'Gulab Jamun']) {
+      await page.getByRole('button', { name: dish, exact: true }).tap()
+      await expect(page.getByRole('textbox', { name: 'Message Genie' })).toHaveValue(new RegExp(dish))
+    }
+    await slipButton.tap()
+    await expect(page.getByRole('dialog').getByRole('heading', { name: 'Your order slip' })).toBeVisible()
+    await page.getByRole('button', { name: 'Close order slip' }).tap()
+    await expect(slipButton).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  }
+})
+
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
   await expect(page.getByRole('button', { name: 'Sign in to order' })).toBeVisible()

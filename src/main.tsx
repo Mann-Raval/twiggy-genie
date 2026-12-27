@@ -122,7 +122,7 @@ function App() {
     {viewingOrders ? <Orders key={profile ? 'signed-in' : 'guest'} signedIn={!!profile} onSignIn={() => setAccountOpen(true)} />
       : viewingExplore ? <Explore profile={profile} onSignIn={() => setAccountOpen(true)} />
       : live ? <LiveGenie key={profile?.city ?? 'guest'} profile={profile} onSignIn={() => setAccountOpen(true)} /> : <>
-    <main className="layout">
+    <main className="layout tour-layout">
       <section className="conversation" aria-label="Guided ordering tour">
         <p className="demo-label"><i /> Guided tour · Bengaluru example</p>
         {stage === 'empty' ? <Welcome showGuide onTry={prompt => { setDraft(prompt); composer.current?.focus() }} /> : <div className="thread">
