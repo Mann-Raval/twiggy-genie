@@ -48,7 +48,7 @@ The command checks the website and its built JavaScript, database health, bearer
 
 The December 24 submission rehearsal checked the hosted code at `06fd91a`. The SDK smoke test verified website and database health, authenticated tool discovery, simulated checkout, tracking and rejection of preview reuse. MCP Inspector 2.13.0 independently listed all eight hosted tools. The hosted Live Chat rehearsal verified the budget change, separate checkout approval and delivered order in Orders. Model-powered requests were exercised in the benchmark below.
 
-The Blueprint uses a free Render web instance for the hackathon. Render can take about a minute to wake an idle service. Check the Neon project separately for database usage and availability through judging. [Render free plan limitations](https://render.com/docs/free)
+The Blueprint uses a free Render web instance for the hackathon. Render can take about a minute to wake an idle service. Twiggy retries the initial PostgreSQL connection before serving traffic and keeps running if an idle database connection drops. Check the Neon project separately for database usage and availability through judging. [Render free plan limitations](https://render.com/docs/free)
 
 ## Live Genie chat
 
