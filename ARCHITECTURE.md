@@ -107,6 +107,8 @@ Time-of-day suggestions use the server clock in `Asia/Kolkata` and dish-name cue
 
 An unambiguous reply naming a dish from the latest meal suggestions reuses its catalogue ID, so the cart gets the exact listing that Genie showed. If the two suggestions come from different restaurants and the user asks for both, Genie asks which one to add first and keeps the suggestions available for the next reply.
 
+Short references such as “the paneer one” are resolved only against the latest suggestions. If several listings match, Genie asks which one the user wants. Questions about a mismatched cart name read the current cart and report its exact listing names. Checkout requires a fresh preview after that check.
+
 An ingredient question about a suggested listing carries its catalogue ID into the next turn. Genie reports recorded allergens and the limits of the catalogue, including unknown cross-contact. After a model-backed cart update, the server supplies the checkout prompt.
 
 Common Roman Hinglish commands map to the same typed intent paths as their English equivalents. The constrained spicy-order phrase carries the diet, peanut exclusion, price cap and delivery window into the existing parser. The chat keeps the original wording. Additional clauses go to the planner with their original text, and only an exact affirmation can approve an outstanding action.

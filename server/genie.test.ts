@@ -1032,6 +1032,44 @@ test('Genie keeps a suggested listing through an ingredients question and shows 
   assertNoOrder(model)
 })
 
+test('Genie adds the exact suggested listing and answers cart-name discrepancies without editing', async t => {
+  const { database, host, identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
+    assert.fail('A suggestion selection and cart-name questions should use catalogue and cart data directly')
+  })
+  const profile = { city: 'Hyderabad', diet: 'veg', allergens: ['peanut'] }
+  const user = await identity(650, profile)
+  const [buyer] = await database.db.select().from(users).where(eq(users.city, profile.city))
+  const paneer = { id: 'D2493', name: 'Paneer Biryani (Special)', restaurantId: 'R100', restaurant: 'Masala Point 100' }
+  const veg = { id: 'D2497', name: 'Veg Dum Biryani (Combo)', restaurantId: 'R100', restaurant: 'Masala Point 100' }
+  await database.db.insert(conversations).values({ userId: buyer.id, messages: [{ role: 'assistant', text: 'Pick one of these biryanis.',
+    deliveryCity: profile.city, mealSuggestions: [paneer, veg] }] })
+
+  const replyText = (events: ChatEvent[]) => events.flatMap(event => event.type === 'delta' ? [event.text] : []).join('')
+  const ambiguous = await message('biryani one', user)
+  assert.match(replyText(ambiguous), /Which of these did you mean/)
+  assert.equal(approval(ambiguous), undefined)
+  const selected = await message('panner one', user)
+  assert.match(replyText(selected), /I added \*\*Paneer Biryani \(Special\)\*\* from Masala Point 100/)
+  assert.equal(approval(selected)?.quote?.lines[0].dishId, paneer.id)
+  assert.equal(approval(selected)?.totalPaise, 28600)
+  assertNoOrder(selected)
+
+  const correctionUser = await identity(650, profile)
+  const added = await fetch(host + '/cart/items', { method: 'POST', headers: correctionUser, body: JSON.stringify({ dishId: veg.id }) })
+  const wrongCart = await added.json()
+  assert.equal(added.status, 200)
+  assert(approval(await message('Review my cart', correctionUser)))
+  for (const input of ["paneer biryani isn't it?", 'but is says veg dum biryani']) {
+    const checked = await message(input, correctionUser)
+    assert.match(replyText(checked), /Veg Dum Biryani \(Combo\)/)
+    assert.doesNotMatch(replyText(checked), /Switch to|Paneer Biryani/)
+    assert.equal(approval(checked), undefined)
+    assertNoOrder(checked)
+    assert(checked.some(event => event.type === 'cart' && event.cart.version === wrongCart.version && event.cart.lines[0].dishId === veg.id))
+  }
+  assertNoOrder(await message('yes', correctionUser))
+})
+
 test('Genie resolves the paneer request and distinguishes a menu question from a cart edit', async t => {
   const { identity, message, approval, assertNoOrder } = await startGenie(t, async () => {
     assert.fail('The named paneer and quantity phrases should not call the model')

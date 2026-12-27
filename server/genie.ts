@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { ChatApproval, ChatCart, ChatEvent, ChatInput, ChatMessage, MealSuggestion } from '../shared/chat'
-import { cartSelectionSchema, matchesCatalogueName, type CartLine, type Quote } from '../shared/commerce'
+import { catalogueNameTerms, cartSelectionSchema, matchesCatalogueName, type CartLine, type Quote } from '../shared/commerce'
 import { cities } from '../shared/profile'
 import { countedDishPair, dishFromAnotherRestaurant, hinglishRequest } from './hinglish'
 import { mealTime } from './meal-time'
@@ -28,7 +28,10 @@ const timeOrderRequest = /^(?:order a meal (?:for (?:this time|now)|(?:right )?n
 const fullMenusRequest = /^(?:(?:show|list)(?: me)? )?(?:the )?(?:(?:full|whole) menus?|(?:(?:full|whole) )?menus? (?:for|from|at) (?:each|all(?: the)?) restaurants?)$/i
 const allVersionsRequest = /^(?:please )?(?:order|add) all (regular|large|small|medium|special|combo) (?:items|dishes) from ([\p{L}\p{N} '&-]+)[.!?]?$/iu
 const ingredientRequest = /^(?:ingredients (?:in|for|of) ([\p{L}\p{N} ()'-]+)|([\p{L}\p{N} ()'-]+?) ingred(?:ie|ia)nts?)[.!?]?$/iu
+const suggestionReference = /^(?:please )?(?:(?:add|order|get)(?: me)? )?(?:the )?([\p{L}\p{N}][\p{L}\p{N} -]{0,60}) one[.!]?$/iu
+const cartListingQuestion = /^(?:but )?(?:it|is|the cart|the preview) (?:says|shows) \S|^(?:is (?:that|this|it) |do i have ).+\?$|^(?:the )?[\p{L}\p{N}][\p{L}\p{N} ()'-]{1,79},? (?:isn['’]?t it|right)\??$/iu
 const menuLine = (dish: MenuDish) => `- **${dish.name}** · ${rupees(dish.pricePaise)} · about ${dish.etaMinutes} min`
+const cartItemNames = (quote: Quote) => quote.lines.map(line => `${line.quantity} × **${line.name}**`).join(', ')
 
 function distinctDishes<T extends MenuDish>(dishes: T[], limit: number) {
   const choices = new Map<string, T>()
@@ -439,14 +442,21 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           const allMenus = fullMenusRequest.test(browseText)
           const previousReply = messages.at(-2)
           const offered = previousReply?.mealSuggestions ?? []
+          const reference = offered.length ? suggestionReference.exec(message) : null
+          const referenceTerms = reference ? catalogueNameTerms(reference[1].replace(/\b(?:panner|paner)\b/gi, 'paneer')) : []
+          const referenced = referenceTerms.length ? offered.filter(option => {
+            const terms = catalogueNameTerms(option.name)
+            return referenceTerms.every(term => terms.includes(term))
+          }) : []
           const ingredients = ingredientRequest.exec(message.trim())
           const ingredientDish = ingredients && parseNamedAdd(`add ${ingredients[1] ?? ingredients[2]}`)
           const both = /^order both$/i.test(browseText) && offered.length >= 2
           const pair = searchElsewhere ? null : countedDishPair(message)
           const allVersions = allVersionsRequest.exec(message)
-          const selected = !searchElsewhere && namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
+          const namedSelection = !searchElsewhere && namedRequest && !namedRequest.setQuantity && namedRequest.quantity === 1 && !Object.keys(namedRequest.constraints).length
             ? offered.find(option => menuDishName(option.name) === namedRequest.query &&
               (!namedRequest.variant || menuVariant(option.name) === namedRequest.variant)) : undefined
+          const selected = reference ? (referenced.length === 1 ? referenced[0] : undefined) : namedSelection
           const namedCartLines = !searchElsewhere && named?.setQuantity ? cart.quote?.lines.filter(line => matchesCatalogueName(menuDishName(line.name), named.query) &&
             (!named.variant || menuVariant(line.name) === named.variant)) ?? [] : []
           if (input.type === 'selection') {
@@ -469,6 +479,11 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
               if (changed) text(`Updated **${item.name}** to ${input.quantity}.`)
               else if (!budget.approval) text(cartEditError(updated, 'That quantity could not be updated.'))
             }
+          } else if (cart.lines.length && cartListingQuestion.test(message)) {
+            mealSuggestions = offered.length ? offered : undefined
+            text(cart.quote?.lines.length
+              ? `Your cart currently contains ${cartItemNames(cart.quote)} for ${rupees(cart.quote.totalPaise)}. I left it as it was. Say “Review my cart” for a fresh preview, or tell me what to change.`
+              : `${cart.blocker?.message ?? 'I couldn’t verify the current cart.'} I left it as it was.`)
           } else if (ingredientDish) {
             const listing = offered.find(option => menuDishName(option.name) === ingredientDish.query &&
               (!ingredientDish.variant || menuVariant(option.name) === ingredientDish.variant))
@@ -560,9 +575,16 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
           } else if (both && offered[0].restaurantId !== offered[1].restaurantId) {
             mealSuggestions = offered
             text('These dishes are from different restaurants, so they need separate checkouts. Which one would you like to add first?')
-          } else if (selected && (!cart.lines.length || cart.quote?.restaurantId === selected.restaurantId)) {
+          } else if (reference && !selected) {
+            mealSuggestions = offered
+            const choices = referenced.length ? referenced : offered
+            text(`Which of these did you mean?\n\n${choices.map(option => `- **${option.name}** from ${option.restaurant}`).join('\n')}`)
+          } else if (selected && cart.quote?.restaurantId && cart.quote.restaurantId !== selected.restaurantId) {
+            await offerSwitch([{ dishId: selected.id, quantity: 1 }])
+          } else if (selected) {
             const edit = await execute('add_to_cart', { dish_id: selected.id })
-            if (changed) text(`I added **${selected.name}** from ${selected.restaurant} to your cart.`)
+            const added = (edit.quote as Quote | undefined)?.lines.find(line => line.dishId === selected.id)
+            if (added) text(`I added **${added.name}** from ${selected.restaurant} to your cart.`)
             else if (!budget.approval) text(cartEditError(edit, 'That suggestion is no longer available. Ask for fresh options.'))
           } else if (timedSuggestion) {
             if (timedOrder && cart.lines.length) {
@@ -972,9 +994,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             } else if (unauthorizedRemoval && !changed) {
               reviewRequested = false
               text('Your cart is unchanged. Tell me which dish you’d like to add, or use the cart controls to remove an item.')
-            } else if (modelReply && changed) {
-              if (!reply) text('I updated your cart.')
-            } else if (modelReply && !reviewRequested && !budget.approval) {
+            } else if (modelReply && !changed && !reviewRequested && !budget.approval) {
               text(modelReply)
             }
           }
@@ -986,6 +1006,7 @@ export function createGenie(db: Database, commerce: ReturnType<typeof createComm
             const updated = await readCart()
             if (updated.lines.length && !updated.blocker && updated.version === latestVersion) {
               if (reply) text('\n\n')
+              else if (modelUsed && changed && updated.quote) text(`Your cart now contains ${cartItemNames(updated.quote)}.\n\n`)
               pending = await showPreview(updated)
             } else if (!reply && reviewRequested) text(updated.blocker?.message ?? 'Add a dish before reviewing your order.')
           }
