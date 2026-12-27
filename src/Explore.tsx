@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { Clock, Search, SlidersHorizontal, Star, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { ChatEvent } from '../shared/chat'
@@ -103,7 +104,7 @@ export function Explore({ profile, onSignIn }: { profile: { city: string; budget
         <button className="workspace-action" type="button" disabled={adding} onClick={() => setSelected(venue)}>View menu<span className="sr-only"> from {venue.name}</span></button>
       </article>)}</div>}
     </>}
-    <dialog ref={dialog} className="assistant-dialog explore-menu" aria-labelledby="explore-menu-title" onClose={() => setSelected(null)} onCancel={event => { if (adding) event.preventDefault() }}>
+    <Dialog ref={dialog} className="assistant-dialog explore-menu" aria-labelledby="explore-menu-title" onClose={() => setSelected(null)} dismissDisabled={adding}>
       <button className="close" type="button" aria-label="Close menu" disabled={adding} onClick={() => dialog.current?.close()}><X size={20} /></button>
       <h2 id="explore-menu-title">{selected?.name}</h2>
       {menuError ? <p role="alert" className="notice">{menuError}</p> : menu === null && <p role="status">Loading menu…</p>}
@@ -112,6 +113,6 @@ export function Explore({ profile, onSignIn }: { profile: { city: string; budget
         <div><strong>{dish.name}</strong><p>{money(dish.pricePaise)} · {dish.etaMinutes} min · Spice {dish.spiceLevel}/5</p></div>
         {selected && <button className="workspace-action" type="button" disabled={adding} aria-label={`Add ${dish.name}`} onClick={() => void add(selected, dish)}>Add</button>}
       </div>)}
-    </dialog>
+    </Dialog>
   </main>
 }

@@ -20,6 +20,8 @@ The signed-in header links directly to Live Chat, Guided Tour, Explore, and Orde
 
 Invite friends is available in both the empty and filled cart. In an empty cart the host chooses a restaurant first. Guests see the shared total, quantities already in the cart, and a clear reason when a dish cannot be added again.
 
+Clicking or tapping the backdrop dismisses the top dialog. The close button and Escape remain available, with dismissal paused while a guarded action is in progress.
+
 > Create an isolated editorial food photograph asset for an Indian food ordering web app. A crisp, golden rolled masala dosa and three small steel katoris of coconut chutney, tomato chutney and sambar on a muted deep green ceramic plate, a few curry leaves. Three-quarter top-down perspective, entire plate centered and fully visible, soft natural sidelight, crisp delicious texture, refined warm tones. Single object cutout with genuinely transparent background and little padding, no table, typography, people, border or watermark. Portrait-ish square composition.
 
 The first screen should feel like ordering a favourite meal at a local counter. Give the food the biggest illustration, the conversation the most space and the price the clearest type. Let the order slip become the receipt after checkout.

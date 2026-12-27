@@ -1,4 +1,9 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+
+async function clickBackdrop(page: Page, phone: boolean) {
+  if (phone) await page.touchscreen.tap(4, 4)
+  else await page.mouse.click(4, 4)
+}
 
 test('budget approval updates the slip and requires a separate order confirmation', async ({ page }, { project }) => {
   await page.goto('/')
@@ -30,6 +35,13 @@ test('budget approval updates the slip and requires a separate order confirmatio
 
 test('account profile persists across reload', async ({ page }, { project }) => {
   await page.goto('/')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  const account = page.getByRole('dialog', { name: 'Sign in', exact: true })
+  await account.getByRole('heading', { name: 'Sign in', exact: true }).click()
+  await expect(account).toBeVisible()
+  await clickBackdrop(page, project.name === 'phone')
+  await expect(account).toBeHidden()
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeFocused()
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
   await page.getByRole('button', { name: 'Create an account' }).click()
   await page.getByLabel('Email').fill(project.name + '@example.test')
@@ -305,11 +317,16 @@ test('live cart removes one dish and clears saved items after a new chat', async
   await expect(page.getByRole('button', { name: /Yes, place order · ₹272/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'New chat', exact: true }).click()
+  await clickBackdrop(page, phone)
+  await expect(page.getByRole('dialog', { name: 'Start a new chat?' })).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Review your order' })).toBeVisible()
+  await page.getByRole('button', { name: 'New chat', exact: true }).click()
   await page.getByRole('button', { name: 'Start new chat' }).click()
   if (phone) await page.getByRole('button', { name: /View cart · 1 item/ }).click()
   await cart.getByRole('button', { name: 'Clear cart', exact: true }).click()
   const confirmation = page.getByRole('dialog', { name: 'Clear your cart?' })
-  await confirmation.getByRole('button', { name: 'Keep items' }).click()
+  await clickBackdrop(page, phone)
+  await expect(confirmation).toBeHidden()
   await expect(cart).toContainText('1 item')
   await cart.getByRole('button', { name: 'Clear cart', exact: true }).click()
   await confirmation.getByRole('button', { name: 'Clear cart', exact: true }).click()
@@ -353,6 +370,8 @@ test('long chats scroll inside the panel and assistant setup supports deliberate
   await setup.getByRole('button', { name: 'Revoke connection' }).click()
   await expect(setup.getByRole('status')).toHaveText('Connection revoked.')
   await expect(setup.getByLabel('Cursor MCP configuration')).toHaveCount(0)
+  await clickBackdrop(page, project.name === 'phone')
+  await expect(setup).toBeHidden()
 })
 
 test('Explore hands a picked listing to checkout and a guest can add from the shared menu', async ({ page, browser }, { project }) => {
@@ -373,8 +392,14 @@ test('Explore hands a picked listing to checkout and a guest can add from the sh
   const link = invite.getByLabel('Private invitation link')
   await expect(link).toHaveValue(/\/group#[\w-]{43}$/)
   const url = await link.inputValue()
-  await invite.getByRole('button', { name: 'Close group invitation' }).click()
-  if (phone) await page.getByRole('button', { name: 'Close cart' }).click()
+  await clickBackdrop(page, phone)
+  await expect(invite).toBeHidden()
+  if (phone) {
+    const cart = page.getByRole('dialog', { name: 'Your cart' })
+    await expect(cart).toBeVisible()
+    await clickBackdrop(page, phone)
+    await expect(cart).toBeHidden()
+  }
   await page.getByRole('link', { name: 'Explore', exact: true }).click()
   await expect(page.getByRole('heading', { name: 'Explore the menu' })).toBeVisible()
   await page.getByLabel('Dish or restaurant').fill('Mysore Masala Dosa')
@@ -383,6 +408,11 @@ test('Explore hands a picked listing to checkout and a guest can add from the sh
   await page.getByLabel('Dish or restaurant').fill('Mysore Masala Dosa')
   await page.getByLabel('Max dish price (₹)').fill('300')
   await page.getByRole('button', { name: 'Find dishes' }).click()
+  await page.getByRole('button', { name: 'View menu from Sweet Corner 85' }).click()
+  const menu = page.getByRole('dialog', { name: 'Sweet Corner 85' })
+  await expect(menu).toBeVisible()
+  await clickBackdrop(page, phone)
+  await expect(menu).toBeHidden()
   await page.getByRole('button', { name: 'Add Mysore Masala Dosa (Regular) from Sweet Corner 85', exact: true }).click()
   await expect(page.getByRole('button', { name: /Yes, place order · ₹272/ })).toBeVisible()
   const guest = await browser.newPage()

@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { Link2, ShoppingBag, UsersRound, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { formatRupees as money } from './Receipt'
@@ -62,7 +63,7 @@ export function GroupInvite({ cartEmpty, disabled }: { cartEmpty: boolean; disab
       dialog.current?.showModal()
       void update('GET')
     }}><UsersRound size={16} aria-hidden="true" /> Invite friends</button>
-    <dialog className="assistant-dialog" ref={dialog} aria-labelledby={titleId} onCancel={event => { if (busy) event.preventDefault() }}
+    <Dialog className="assistant-dialog" ref={dialog} aria-labelledby={titleId} dismissDisabled={busy}
       onClose={() => { setCopied(false); setError('') }}>
       <button className="close" type="button" aria-label="Close group invitation" disabled={busy} onClick={() => dialog.current?.close()}><X size={20} /></button>
       <h2 id={titleId}>Order together</h2>
@@ -90,7 +91,7 @@ export function GroupInvite({ cartEmpty, disabled }: { cartEmpty: boolean; disab
       </div>
       {copied && <p role="status">Link copied.</p>}
       {error && <p className="notice" role="alert">{error}</p>}
-    </dialog>
+    </Dialog>
   </>
 }
 

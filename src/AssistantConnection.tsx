@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { Copy, Link2, Plug, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 
@@ -48,8 +49,8 @@ export function AssistantConnection() {
       dialog.current?.showModal()
       void update('GET')
     }}><Plug size={16} aria-hidden="true" /> Connect an assistant</button>
-    <dialog ref={dialog} className="assistant-dialog" aria-labelledby="assistant-title"
-      onCancel={event => { if (busy) event.preventDefault() }} onClose={() => {
+    <Dialog ref={dialog} className="assistant-dialog" aria-labelledby="assistant-title"
+      dismissDisabled={busy} onClose={() => {
         setConnection(null)
         setRevealed(false)
         setStatus('')
@@ -76,6 +77,6 @@ export function AssistantConnection() {
       {revealed && <textarea className="assistant-config" aria-label="Cursor MCP configuration" readOnly value={configuration} rows={9} />}
       {status && <p role="status">{status}</p>}
       {error && <p className="notice" role="alert">{error}</p>}
-    </dialog>
+    </Dialog>
   </>
 }

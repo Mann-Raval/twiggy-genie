@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import { ArrowDown, ArrowUp, Clock, Mic, Minus, Plus, ShoppingBag, Square, Trash2, Volume2, X } from 'lucide-react'
 import { memo, useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import Markdown from 'react-markdown'
@@ -388,10 +389,10 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         <button className="workspace-action" type="button" onClick={onSignIn}>Edit preferences</button>
       </section>}
     </aside>
-    <dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={event => { if (event.currentTarget === event.target) setSheetOpen(false) }}>
+    <Dialog className="cart-dialog" ref={sheet} aria-label="Your cart" onClose={() => setSheetOpen(false)}>
       <button className="close" onClick={() => setSheetOpen(false)} aria-label="Close cart"><X size={21} /></button><div className="slip">{slip}</div>
-    </dialog>
-    <dialog className="reset-chat-dialog" ref={resetDialog} aria-labelledby="reset-chat-title" onCancel={event => { if (busy) event.preventDefault() }}>
+    </Dialog>
+    <Dialog className="reset-chat-dialog" ref={resetDialog} aria-labelledby="reset-chat-title" dismissDisabled={busy}>
       <h2 id="reset-chat-title">Start a new chat?</h2>
       <p>This clears this conversation and any pending chat approval. Your cart and orders are kept.</p>
       {resetError && <p className="notice" role="alert">{resetError}</p>}
@@ -399,9 +400,9 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
         <button type="button" className="workspace-action" disabled={busy} onClick={() => resetDialog.current?.close()}>Keep chat</button>
         <button type="button" className="primary" disabled={busy} onClick={() => void startNewChat()}>Start new chat</button>
       </div>
-    </dialog>
-    <dialog className="reset-chat-dialog" ref={clearDialog} aria-labelledby="clear-cart-title" onClose={() => setCartError('')}
-      onCancel={event => { if (busy) event.preventDefault() }}>
+    </Dialog>
+    <Dialog className="reset-chat-dialog" ref={clearDialog} aria-labelledby="clear-cart-title" onClose={() => setCartError('')}
+      dismissDisabled={busy}>
       <h2 id="clear-cart-title">Clear your cart?</h2>
       <p>This removes every item in your cart.</p>
       {cartError && <p className="notice" role="alert">{cartError}</p>}
@@ -411,6 +412,6 @@ export function LiveGenie({ profile, onSignIn }: { profile: DeliveryPreferences 
           if (clearVersion.current !== null) void removeFromCart(clearVersion.current)
         }}>Clear cart</button>
       </div>
-    </dialog>
+    </Dialog>
   </main>
 }

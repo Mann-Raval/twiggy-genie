@@ -1,3 +1,4 @@
+import { Dialog } from './Dialog'
 import React, { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { ArrowUp, Clock, MapPin, ChevronDown, Eye, EyeOff, Leaf, Moon, ReceiptText, Sun, UserRound, X } from 'lucide-react'
@@ -167,10 +168,10 @@ function App() {
       <aside className="slip desktop-slip">{slip()}</aside>
     </main>
     {stage === 'empty' && <OrderingGuide />}
-    <dialog className="cart-dialog" ref={cartDialog} onClose={() => setSlipOpen(false)}>
+    <Dialog className="cart-dialog" ref={cartDialog} onClose={() => setSlipOpen(false)}>
       <button className="close" onClick={() => setSlipOpen(false)} aria-label="Close order slip"><X size={21} /></button>
       <div className="slip">{slip()}</div>
-    </dialog>
+    </Dialog>
     </>}
     {accountOpen && <Account profile={profile} onProfile={setProfile} onClose={() => setAccountOpen(false)} />}
   </>
@@ -197,20 +198,20 @@ function Account({ profile, onProfile, onClose }: { profile: Profile | null; onP
       const result = profile ? await api<Profile>('/api/profile', 'PUT', fields) :
         await api<Profile>(signup ? '/api/auth/signup' : '/api/auth/login', 'POST', signup ? { ...fields, ...login } : login)
       onProfile(result)
-      onClose()
+      dialog.current?.close()
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Please try again.')
     } finally { setBusy(false) }
   }
 
-  return <dialog ref={dialog} className="account-dialog" aria-labelledby="account-title" onClose={onClose}>
+  return <Dialog ref={dialog} className="account-dialog" aria-labelledby="account-title" onClose={onClose} dismissDisabled={busy}>
     <div className="account-layout">
     <div className="account-art" aria-hidden="true">
       <span>twiggy<span>✦</span></span>
       <img src={accountArt} alt="" width={760} height={760} />
     </div>
     <section className="account-content">
-    <button className="close" aria-label="Close account" onClick={onClose}><X size={21} /></button>
+    <button className="close" type="button" aria-label="Close account" disabled={busy} onClick={() => dialog.current?.close()}><X size={21} /></button>
     <h2 id="account-title">{profile ? 'Delivery profile' : signup ? 'Create an account' : 'Sign in'}</h2>
     <p className="account-intro">{profile ? 'Manage the preferences Genie uses when finding meals.' : signup ? 'Set your delivery and food preferences in one place.' : 'Open your live cart and saved delivery preferences.'}</p>
     <form onSubmit={save}>
@@ -240,12 +241,12 @@ function Account({ profile, onProfile, onClose }: { profile: Profile | null; onP
     </form>
     {profile ? <button className="workspace-action action-danger" disabled={busy} onClick={async () => {
       setBusy(true)
-      try { await api('/api/auth/logout', 'POST'); onProfile(null); onClose() }
+      try { await api('/api/auth/logout', 'POST'); onProfile(null); dialog.current?.close() }
       catch { setError('Could not sign out. Try again.'); setBusy(false) }
     }}>Sign out</button> : <button className="workspace-action" disabled={busy} onClick={() => { setSignup(!signup); setError(''); setShowPassword(false) }}>{signup ? 'Already have an account? Sign in' : 'Create an account'}</button>}
     </section>
     </div>
-  </dialog>
+  </Dialog>
 }
 
 createRoot(document.getElementById('root')!).render(<App />)
