@@ -81,7 +81,7 @@ test('Genie streams real MCP tool events and keeps checkout outside the model', 
   const recovered = await (await fetch(host + '/chat', { headers })).json()
   assert.equal(recovered.messages.at(-1)?.role, 'assistant')
   assert.match(recovered.messages.at(-1)?.text ?? '', /rate-limiting/)
-  const unclear = await message('Something nice')
+  const unclear = await message('Find a snack for a movie night')
   assert(unclear.some(event => event.type === 'delta' && event.text === 'Which dish would you like?'))
   assert(unclear.some(event => event.type === 'complete' && event.modelUsed === true))
   assertNoOrder(await message('yes'))
