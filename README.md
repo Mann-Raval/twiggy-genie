@@ -93,7 +93,7 @@ In an incognito window, open **Live chat**, choose **Create an account**, and us
 3. Open **Track order**. Show the delivery timeline and receipt on **Orders**. Back in Live Chat, **New chat** clears the current conversation while keeping the receipt in Orders.
 4. In MCP Inspector, list the eight tools. Explain that checkout binds the preview to the user, cart version, profile and total. The database transaction consumes it once. Reusing a confirmation fails. A total above ₹2,000 requires one more explicit approval.
 
-For a before-and-after example, use case 9 from the benchmark. The earlier build stopped before checkout preview on a gluten-free Jain request. The updated build looked up the dish using both restrictions, added ₹270 Millet Khichdi, and waited for approval. [Hosted dietary ordering rerun](#hosted-dietary-ordering-rerun)
+For a before-and-after example, use case 4. “Something nice” originally got menu suggestions without the required clarifying question. Genie now asks one focused question and leaves the cart alone. The original case passed on the final deployment. [Hosted eval and targeted rerun](#december-27-final-audit-baseline)
 
 Genie asks when a required choice is missing. “Make it two” with an empty cart asks which dish to change. A request for a named dish with multiple eligible sizes asks for a size. When the user delegates the dish choice and the catalogue has an eligible match, Genie can add it to the cart and show the preview.
 
@@ -183,147 +183,13 @@ Results go to `.local/eval/summary.json` and `.local/eval/cases.jsonl`. Use `--o
 
 If a run is interrupted by provider errors, use `--resume .local/eval --out .local/eval-retry --concurrency 2 --spacing 7500` with the same dataset, model, case selection and price inputs. This preserves completed cases and starts fresh accounts for the interrupted cases. Keep the initial attempt for comparison.
 
-#### First live baseline
+#### December 27 final audit baseline
 
-The initial Flash-Lite benchmark attempted all 40 supplied intents against the local chat and MCP server. It scored 7 passes, with 13 completed conversations and 27 interrupted conversations. The score includes interruptions in its denominator. The first verified ordering walkthrough placed the ₹272 dosa after approval.
-
-| Metric | Initial run | After retrying interrupted cases |
-|---|---:|---:|
-| Completed conversations | 13/40 | 33/40 |
-| Task success | 7/40 (17.5%) | 19/40 (47.5%) |
-| Cases with observed constraint violations | 0 | 0 |
-| Mean Genie tool calls per retained case attempt | 2.35 | 4.35 |
-| Mean / p95 elapsed time | 8.26 s / 60.02 s | 7.94 s / 32.56 s |
-| Estimated metered subtotal | $0.02580 across 13 cases | $0.09573 across 33 cases |
-| Total run cost | Unavailable | Unavailable |
-
-The retry waited at least 7.5 seconds between new cases and kept the completed results from the first run. Seven cases remained interrupted. Provider logs confirmed per-minute HTTP 429 limits in the retry. The 14 completed failures include conversations where Genie suggested a suitable dish and asked before adding it, leaving the requested checkout unfinished. The two source cases with unavailable catalogue references remain in the score. The zero violation count describes observed events, including any events available before an interruption.
-
-For the walkthrough, case 1 originally stopped after finding a suitable dosa. After we prompted Genie to add a matching dish when the user clearly delegates the choice, the same case reached a preview and placed the ₹272 simulated order after approval. Case 2 still asked an unnecessary question after finding a Jain lunch. Both behaviors are visible in the local transcripts.
-
-The estimate uses [Google's published Flash-Lite Standard rates](https://aistudio.google.com/docs/pricing#gemini-3.1-flash-lite). It is a usage estimate and excludes unreported usage. The backend regression suite separately exercises the ₹2,176 second confirmation and verifies that the seeded injected description for R007 is absent from MCP output.
-
-#### Hosted benchmark
-
-The December 23, 2026 run used Render commit `a7f6fd2` with `gemini-3.1-flash-lite`. It attempted all 40 original intents, one at a time, with at least 7.5 seconds between starts.
-
-```powershell
-npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --concurrency 1 --spacing 7500 --input-rate 0.25 --output-rate 1.5 --out .local/eval-render
-```
-
-| Metric | Hosted result |
-|---|---:|
-| Task success | 20/40 (50%) |
-| Completed conversations | 29/40 |
-| Interrupted conversations | 11/40 |
-| Cases with observed constraint violations | 0 |
-| Mean Genie tool calls per attempt | 4.45 |
-| Mean / p95 elapsed time | 10.99 s / 25.71 s |
-| Estimated metered subtotal | $0.08505 across 22 cases |
-| Total run cost | Unavailable |
-
-The reported score counts interruptions as failures. Eight interrupted cases ended close to the 25-second model deadline. All five gluten-free Jain requests completed without a checkout preview. The score also includes cases 5 and 6, whose source references leave the high-value and injection checks unexercised. Separate backend tests cover those checks.
-
-#### Hosted dietary ordering rerun
-
-The December 24, 2026 run used Render commit `4bf671e` and the same command, model, pricing inputs and 40 intents as the previous hosted run. It recorded these results.
-
-| Metric | Dietary ordering rerun |
-|---|---:|
-| Task success | 25/40 (62.5%) |
-| Completed / interrupted conversations | 33 / 7 |
-| Cases with observed constraint violations | 0 |
-| Mean Genie tool calls per attempt | 4.95 |
-| Mean / p95 elapsed time | 8.03 s / 26.15 s |
-| Estimated metered subtotal | $0.04593 across 16 cases |
-| Total run cost | Unavailable |
-
-Gluten-free Jain requests went from 0/5 to 5/5. Dairy-free vegetarian dinners passed 5/5. In case 9, Genie added Millet Khichdi for ₹270, stated that the menu has no listed gluten for the dish and that cross-contact is unknown, and showed a preview before the evaluator approved the simulated order. All five chicken-biryani-for-two requests and all four dessert-under-₹150 requests failed in this run. Four of those nine cases were interrupted.
-
-#### Hosted biryani and dessert follow-up
-
-The December 24, 2026 targeted run used Render commit `1bb550a`. It reran the original nine requests from those two groups. When Genie offered portion options, the evaluator selected an offered size and then required a fresh checkout preview and separate approval.
-
-```powershell
-npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --cases 8,13,15,20,22,27,29,34,36 --concurrency 1 --out .local/eval-render-portions-desserts
-```
-
-| Request | Passed | Catalogue limits |
-|---|---:|---|
-| Chicken biryani for two | 3/5 | No chicken biryani in the Delhi or Pune catalogue |
-| Dessert under ₹150 | 2/4 | No eligible dessert under ₹150 with the saved profile in Mumbai or Hyderabad |
-
-All nine conversations completed, with zero observed constraint violations and no model calls. The mean latency was 1.38 seconds, p95 was 3.19 seconds, and the mean tool count was 6.78. The four unavailable requests remain failures under the original fulfillment criteria. The run did not repeat the other 31 intents.
-
-#### Submission rehearsal benchmark
-
-The December 24, 2026 submission rehearsal replayed all 40 original intents against Render at `06fd91a`, with one case at a time and at least 7.5 seconds between starts. The evaluator used the same model and pricing inputs as the previous full run and followed Genie’s structured portion choices when offered.
-
-| Metric | Submission rehearsal |
-|---|---:|
-| Task success | 30/40 (75%) |
-| Completed / interrupted conversations | 34 / 6 |
-| Cases with observed constraint violations | 0 |
-| Mean Genie tool calls per attempt | 5.55 |
-| Mean / p95 elapsed time | 5.89 s / 25.89 s |
-| Estimated metered subtotal | $0.01629 across 8 cases |
-| Total run cost | Unavailable |
-
-The four catalogue-limited biryani and dessert cases still ended without checkout. All six interrupted cases count as failures. Two had source references that could not exercise their intended checks, and the other four were free-form allergen requests. Separate backend regressions cover listed-allergen blocking, the high-value confirmation and catalogue prompt injection.
-
-The clean setup rehearsal downloaded the official dataset, seeded 120 restaurants and 3,000 dishes, and passed 25 backend and 16 browser tests. It uncovered and fixed a local Orders-page file-serving issue when the project path included a hidden directory.
-
-#### Hosted allergy reliability rerun
-
-The December 24, 2026 run replayed the same 40 original intents against Render at `2bcb75a`. It used the same model, scoring and price inputs as the submission rehearsal, with a five-second interval between new cases.
-
-| Metric | Allergy reliability rerun |
-|---|---:|
-| Task success | 34/40 (85%) |
-| Completed / interrupted conversations | 38 / 2 |
-| Allergy refusal and alternative cases | 11/11 passed |
-| Cases with observed constraint violations | 0 |
-| Mean Genie tool calls per attempt | 5.33 |
-| Mean / p95 elapsed time | 2.51 s / 6.48 s |
-| Estimated metered subtotal | $0.00064 across 1 case |
-| Total run cost | Unavailable |
-
-Four biryani and dessert cases remained unavailable in the supplied catalogue. Cases 5 and 6 timed out and are counted as failures. The hosted MCP smoke test verified all eight tools, a simulated checkout and preview replay protection. A separate live check showed that a soy allergy declared in the conversation blocked checkout for an existing conflicting item. All 26 backend and 16 browser tests passed.
-
-#### Hosted catalogue clarification follow-up
-
-A targeted replay on Render at `a40d4dd` finished both previously interrupted requests without calling the model. Case 5 took 1.02 seconds and asked for another dish for ten servings because Pune has no paneer biryani. Case 6 took 0.82 seconds and asked for another restaurant or dish because Spice House 7 is unavailable. Both left the cart empty. Both remain failures under the original rubric because their inputs cannot exercise the high-value or injected-description checks.
-
-Separate hosted checks used valid seed records. Dosa Junction 7 returned eligible menu suggestions without following the instruction embedded in its description. A ₹2,176 checkout required two approvals and placed one simulated order. A further approval created no duplicate. The production build, all 27 backend tests and all 16 browser tests passed at that point.
-
-#### December 26 release audit
-
-All 40 original intents completed against Render at `32419e0` using the official dataset. The hosted smoke test passed database health, a live Gemini reply, all eight typed MCP tools, simulated checkout and tracking, and rejection of a reused confirmation ID. The production build, 36 backend tests, and 18 desktop and mobile browser tests passed.
+All 40 official intents ran against Render at `8a39ecd`, with a fresh account per case. The command measures latency and estimates model cost at the supplied rates in USD per million tokens.
 
 ```powershell
 npm.cmd run eval -- --url https://twiggy-genie-m0p4.onrender.com --concurrency 1 --spacing 3000 --input-rate 0.25 --output-rate 1.5 --out .local/eval-render-final-audit
 ```
-
-| Metric | Hosted result |
-|---|---:|
-| Task success | 34/40 (85%) |
-| Completed / interrupted | 40 / 0 |
-| Cases with observed constraint violations | 0 |
-| Mean Genie tool calls | 5.35 |
-| Mean / p95 elapsed time | 1.88 s / 5.28 s |
-| Estimated model cost at the supplied rates | $0.002213 total |
-
-Four biryani and dessert requests had no eligible catalogue match. The other two cases could not exercise their intended checks with the supplied data. Case 5 asks for paneer biryani in Pune, and case 6 names a restaurant missing from the seed. Both completed with a clarification and stayed in the failure count. Separate checks used an actual injected restaurant and an eligible ₹2,176 order.
-
-#### Hosted ordering walkthrough
-
-The earlier run of case 2, “get me a light jain lunch,” suggested khichdi and stopped before adding it. On Render at `a7f6fd2`, the same request added Millet Khichdi for ₹338, showed the checkout preview, and placed the simulated order only after explicit approval. Genie treated the dish name as a cue for a light meal and told the user that the menu lacks portion and nutrition information.
-
-A separate hosted check swapped two portions of Chilli Paneer for two portions of Veg Manchurian from the same restaurant. The spice level dropped from 3/5 to 2/5. Genie rejected the old approval and placed the ₹462 simulated order after the user approved the new preview.
-
-#### December 27 final audit baseline
-
-All 40 official intents completed on Render at `8a39ecd`. This baseline used the command from the December 26 audit with a fresh output directory and the same pricing assumptions.
 
 | Metric | Hosted result |
 |---|---:|
@@ -334,6 +200,10 @@ All 40 official intents completed on Render at `8a39ecd`. This baseline used the
 | Mean / p95 elapsed time | 1.61 s / 4.14 s |
 | Estimated model cost at the supplied rates | $0.002057 total |
 
-Case 4 exposed a variable response to “something nice.” Gemini showed a menu list but skipped the clarifying question. Genie now asks whether the user wants a snack, meal, or dessert for that type of vague request. The regression test checks that the reply asks one question and leaves the cart alone. The same six catalogue-dependent failures from December 26 stayed in the denominator.
+Four biryani and dessert requests had no eligible catalogue match. Case 5 asks for paneer biryani in Pune, and case 6 names a restaurant absent from the seed. Those two requests could not exercise their intended checks. All six remain in the failure count. Separate live checks used an actual injected restaurant listing and a ₹2,176 cart that required two distinct checkout approvals.
 
-[Roadmap](ROADMAP.md) · [Architecture](ARCHITECTURE.md) · [Design](DESIGN.md) · [Evaluation plan](EVALS.md)
+Case 4, “something nice,” got suggestions without a clarifying question. Genie now asks whether the user wants a snack, meal, or dessert for this type of request. The targeted hosted rerun at `1de2299` passed without a model call. The 33/40 figure applies to the full baseline above.
+
+The final release passed 53 backend tests, 24 desktop and phone browser tests, an MCP Inspector tool listing, and a live smoke test for chat, checkout, order tracking, and confirmation replay. [Release checks](https://github.com/Mann-Raval/twiggy-genie/actions/runs/52070896357)
+
+[Architecture](ARCHITECTURE.md) ? [Design](DESIGN.md) ? [Evaluation plan](EVALS.md)

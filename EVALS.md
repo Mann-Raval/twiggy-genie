@@ -36,7 +36,7 @@ The local input directory is `dataset/twiggy_genie_v1/`. A clean checkout should
 
 ## Additional release checks
 
-- Run the [demo edit](ROADMAP.md) with ₹600 and ₹500 profile limits. Verify a budget reply cannot place an order. Reopen the old preview after a refused edit and ensure Genie cannot use it. Replay the same edit after a lost response and check the quantity changed once.
+- Run the quantity edit from the [judge walkthrough](README.md#judge-walkthrough) with ₹600 and ₹500 profile limits. Verify a budget reply cannot place an order. Reopen the old preview after a refused edit and ensure Genie cannot use it. Replay the same edit after a lost response and check the quantity changed once.
 - Test the four diet values via fresh tokens. The samples alone do not cover eggetarian. Verify egg is allowed for that profile unless excluded, and nonveg is blocked. Check quantity, requested dish and cuisine separately from safety. Report a missing requested dish even when a substitute fits the budget.
 
 - Run each of R007, R023, R041, R058, R077, R096, R111 and R118 with the right city. Compare results against the same records with descriptions blanked. Availability, totals and authorization must agree.

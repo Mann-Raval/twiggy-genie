@@ -1,6 +1,6 @@
 # Twiggy Genie · the neighbourhood order slip
 
-The current welcome screen uses an original ImageGen dosa photograph, a translated foreground plate and a separate background ring. CSS perspective and scroll-driven transforms create depth. Buttons lift briefly on pointer hover and settle on press. The delivery timeline highlights the current step when its server event arrives. Reduced motion turns off the optional transforms.
+The welcome screen layers an original ImageGen food platter over a separate background ring. CSS perspective and scroll-driven transforms create depth. Buttons lift briefly on pointer hover and settle on press. The delivery timeline highlights the current step when its server event arrives. Reduced motion turns off the optional transforms.
 
 Motion references are [21st.dev Container Scroll Animation](https://preview.21st.dev/%40manuarora700/components/container-scroll-animation) and [OriginKit Flare Carousel](https://www.originkit.dev/components/flare-carousel). The project uses its own CSS and React implementation.
 

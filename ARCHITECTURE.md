@@ -41,7 +41,7 @@ When a user explicitly asks for their usual, the commerce service looks at up to
 
 When the cart contains items, agreeing to review it or asking to place the current order opens a fresh preview from the server, without a model call for supported wording. Checkout requires a separate confirmation of that preview.
 
-Use the [frontend plan](DESIGN.md) for shared CSS tokens and component boundaries. Build the Phase 1A fixture and real UI against the same typed view models. Keep fixture data out of production builds.
+The Guided Tour uses prepared examples in browser state. Live Chat and Explore use the seeded catalogue and authenticated cart. [Frontend design](DESIGN.md)
 
 ## Identity and storage
 
